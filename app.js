@@ -25,30 +25,48 @@ const toast = t => { const d = document.createElement('div'); d.className = 'toa
 const debounce = (f, ms) => { let t; return (...a) => { clearTimeout(t); t = setTimeout(() => f(...a), ms) } };
 // Drag-and-drop reordering that works with mouse, trackpad and touch.
 function sortable(box, itemSel, onDone, handleSel) {
-  if (!box) return;
+  if (!box || box._sortable) return; box._sortable = 1;
   box.addEventListener('pointerdown', e => {
     if (e.button) return;
     const h = e.target.closest(handleSel || itemSel); if (!h || !box.contains(h)) return;
     const it = h.closest(itemSel); if (!it || it.parentElement !== box) return;
-    e.preventDefault();
-    const r0 = it.getBoundingClientRect(), dx = e.clientX - r0.left, dy = e.clientY - r0.top;
-    const ghost = it.cloneNode(true); ghost.classList.add('drag-ghost'); Object.assign(ghost.style, { width: r0.width + 'px', height: r0.height + 'px', left: '0px', top: '0px', transform: `translate(${r0.left}px,${r0.top}px)` });
-    document.body.appendChild(ghost); it.classList.add('sorting'); document.body.classList.add('is-sorting');
+    const touch = e.pointerType === 'touch', sx = e.clientX, sy = e.clientY; let lx = sx, ly = sy, started = false, ghost, dx, dy, timer;
+    if (!touch) e.preventDefault();
     const kids = () => [...box.children].filter(c => c.matches(itemSel));
-    const move = ev => {
-      ghost.style.transform = `translate(${ev.clientX - dx}px,${ev.clientY - dy}px)`;
-      const over = document.elementFromPoint(ev.clientX, ev.clientY)?.closest(itemSel);
-      if (over && over !== it && over.parentElement === box) { const k = kids(); box.insertBefore(it, k.indexOf(over) > k.indexOf(it) ? over.nextSibling : over) }
-      if (ev.clientY < 70) scrollBy(0, -12); else if (ev.clientY > innerHeight - 70) scrollBy(0, 12);
+    const begin = () => {
+      started = true; clearTimeout(timer); const r0 = it.getBoundingClientRect(); dx = sx - r0.left; dy = sy - r0.top;
+      ghost = it.cloneNode(true); ghost.classList.add('drag-ghost'); Object.assign(ghost.style, { width: r0.width + 'px', height: r0.height + 'px', left: '0px', top: '0px', transform: `translate(${lx - dx}px,${ly - dy}px)` });
+      document.body.appendChild(ghost); it.classList.add('sorting'); document.body.classList.add('is-sorting'); if (navigator.vibrate && touch) navigator.vibrate(15);
     };
-    const up = () => { removeEventListener('pointermove', move); removeEventListener('pointerup', up); removeEventListener('pointercancel', up); ghost.remove(); it.classList.remove('sorting'); document.body.classList.remove('is-sorting'); onDone(kids().map(c => c.dataset.sid)) };
-    addEventListener('pointermove', move); addEventListener('pointerup', up); addEventListener('pointercancel', up);
+    if (touch) timer = setTimeout(begin, handleSel ? 0 : 320);
+    const block = ev => { if (started) ev.preventDefault() };
+    const move = ev => {
+      lx = ev.clientX; ly = ev.clientY;
+      if (!started) { const d = Math.hypot(lx - sx, ly - sy); if (touch) { if (d > 8) end() } else if (d > 5) begin(); return }
+      ghost.style.transform = `translate(${lx - dx}px,${ly - dy}px)`;
+      const over = document.elementFromPoint(lx, ly)?.closest(itemSel);
+      if (over && over !== it && over.parentElement === box) { const k = kids(); box.insertBefore(it, k.indexOf(over) > k.indexOf(it) ? over.nextSibling : over) }
+      if (ly < 70) scrollBy(0, -12); else if (ly > innerHeight - 70) scrollBy(0, 12);
+    };
+    const end = () => {
+      clearTimeout(timer); removeEventListener('pointermove', move); removeEventListener('pointerup', end); removeEventListener('pointercancel', end); document.removeEventListener('touchmove', block);
+      if (!started) return;
+      ghost.remove(); it.classList.remove('sorting'); document.body.classList.remove('is-sorting');
+      const stop = ev => { ev.preventDefault(); ev.stopPropagation() }; addEventListener('click', stop, { capture: true, once: true }); setTimeout(() => removeEventListener('click', stop, { capture: true }), 50);
+      onDone(kids().map(c => c.dataset.sid));
+    };
+    addEventListener('pointermove', move); addEventListener('pointerup', end); addEventListener('pointercancel', end); document.addEventListener('touchmove', block, { passive: false });
   });
+}
+function bindWorldDrag() {
+  $$('[data-times]').forEach(b => sortable(b, '.tc', ids => { SET.timeOrder = ids.concat(SET.timeOrder.filter(k => !ids.includes(k))); saveSettings(); renderWorld() }));
+  $$('[data-weather]').forEach(b => sortable(b, '.wxc', ids => { SET.wxOrder = ids.concat(SET.wxOrder.filter(k => !ids.includes(k))); saveSettings(); renderWorld() }));
+  $$('.wrow').forEach(b => sortable(b, '.wgroup', ids => { SET.groupOrder = ids; saveSettings(); renderWorld() }, '.glabel'));
 }
 const HANDLE = '<span class="drag-h" title="Drag to move" aria-label="Drag to move"><svg width="12" height="16" viewBox="0 0 12 16" fill="currentColor"><circle cx="3" cy="3" r="1.5"/><circle cx="9" cy="3" r="1.5"/><circle cx="3" cy="8" r="1.5"/><circle cx="9" cy="8" r="1.5"/><circle cx="3" cy="13" r="1.5"/><circle cx="9" cy="13" r="1.5"/></svg></span>';
 
 // ================= logo =================
-const LOGO = (h = 26) => `<svg height="${h}" viewBox="0 0 44 30" aria-label="BI" role="img"><defs><linearGradient id="lg${h}" x1="0" y1="0" x2="1" y2="1"><stop offset="0" style="stop-color:color-mix(in srgb,var(--acc) 45%,#fff)"/><stop offset=".45" style="stop-color:var(--acc)"/><stop offset="1" style="stop-color:var(--acc2)"/></linearGradient></defs><text x="22" y="24" text-anchor="middle" font-family="'Cormorant Garamond',Georgia,serif" font-weight="700" font-size="29" letter-spacing="-1.5" fill="url(#lg${h})">BI</text><path d="M6 28.2h32" stroke="url(#lg${h})" stroke-width=".8"/></svg>`;
+const LOGO = (h = 26) => `<svg height="${h}" viewBox="0 0 48 30" aria-label="MB" role="img"><defs><linearGradient id="lg${h}" x1="0" y1="0" x2="1" y2="1"><stop offset="0" style="stop-color:color-mix(in srgb,var(--acc) 45%,#fff)"/><stop offset=".45" style="stop-color:var(--acc)"/><stop offset="1" style="stop-color:var(--acc2)"/></linearGradient></defs><text x="24" y="24" text-anchor="middle" font-family="'Cormorant Garamond',Georgia,serif" font-weight="700" font-size="29" letter-spacing="-1" fill="url(#lg${h})">MB</text><path d="M7 28.2h34" stroke="url(#lg${h})" stroke-width=".8"/></svg>`;
 $('#brandPub').innerHTML = LOGO(30) + '<b>Bougourd Investments</b>';
 $('#brandApp').innerHTML = LOGO(28) + '<b>Bougourd Investments</b>';
 
@@ -62,8 +80,8 @@ const TEMPLATES = {
   mono:     { name: 'Monochrome',     acc: '#e9e9e6', acc2: '#9b9b97', ink: '#111111', dark: ['#060606', '#0e0e0e'], light: ['#f5f5f3', '#ffffff'] },
 };
 const FONTS = ['Geist', 'Inter', 'Manrope', 'DM Sans', 'Space Grotesk', 'IBM Plex Sans', 'Outfit', 'Playfair Display', 'Cormorant Garamond'];
-const FIG = { s: 'clamp(26px,3vw,36px)', m: 'clamp(32px,4vw,48px)', l: 'clamp(40px,5.4vw,68px)' };
-const KPI = { s: 'clamp(17px,1.6vw,21px)', m: 'clamp(19px,1.9vw,24px)', l: 'clamp(22px,2.3vw,30px)' };
+const FIG = { s: 'clamp(30px,3.4vw,42px)', m: 'clamp(36px,4.4vw,54px)', l: 'clamp(44px,5.8vw,74px)' };
+const KPI = { s: 'clamp(19px,1.8vw,23px)', m: 'clamp(21px,2.1vw,27px)', l: 'clamp(24px,2.5vw,33px)' };
 
 const PAGES = [
   ['overview', 'Overview', 'M3 13h8V3H3zM13 21h8V11h-8zM3 21h8v-6H3zM13 3v6h8V3z'],
@@ -94,7 +112,7 @@ const DEFAULTS = () => ({
   pages: PAGES.map(p => ({ id: p[0], name: '', hidden: false })),
   widgets: WIDGETS.map(w => ({ id: w[0], size: w[2], hidden: false })),
   timeOrder: ['here', 'Dubai', 'London', 'Guernsey', 'Bangkok', 'New York'], wxOrder: ['here', 'Dubai', 'London', 'Guernsey', 'Bangkok', 'New York'],
-  hideTime: [], hideWx: [], charts: {}, layouts: {},
+  hideTime: [], hideWx: [], charts: {}, layouts: {}, groupOrder: ['times', 'weather'],
 });
 let SET = DEFAULTS();
 
@@ -220,11 +238,14 @@ const tfmt = (t, tz, o = {}) => new Intl.DateTimeFormat('en-GB', Object.assign({
 const orderedPlaces = key => { const list = placesList(); const here = list.find(p => p.here); const ord = SET[key] || []; const hidden = SET[key === 'timeOrder' ? 'hideTime' : 'hideWx'] || [];
   const byKey = k => k === 'here' ? (here && !PLACES.some(p => p.n === here.n) ? here : null) : list.find(p => p.n === k);
   return ord.map(byKey).filter(Boolean).filter(p => !hidden.includes(PLACES.some(x => x.n === p.n) ? p.n : 'here')) };
+const placeKey = p => PLACES.some(x => x.n === p.n) ? p.n : 'here';
 function renderWorld() {
+  if (document.body.classList.contains('is-sorting')) return;
   const now = Date.now(), mk = market(now);
-  const times = orderedPlaces('timeOrder').map(p => `<div class="tc${p.here ? ' here' : ''}" title="${esc(p.n)} local time"><small>${p.here ? '<i class="pin"></i>' : ''}${esc(p.n)}</small><b>${tfmt(now, p.tz)}</b></div>`).join('');
+  const times = orderedPlaces('timeOrder').map(p => `<div class="tc${p.here ? ' here' : ''}" data-sid="${placeKey(p)}" title="${esc(p.n)} local time"><small>${p.here ? '<i class="pin"></i>' : ''}${esc(p.n)}</small><b>${tfmt(now, p.tz)}</b></div>`).join('');
   const wx = orderedPlaces('wxOrder').map(p => { const w = WX[p.n]; const night = w ? !w.day : (() => { const h = parts(now, p.tz).h; return h < 6 || h >= 18 })();
-    return `<a class="wxc${p.here ? ' here' : ''}" href="${esc(bbcUrl(p))}" target="_blank" rel="noopener" title="${esc(p.n)}${w ? ' · ' + WMO(w.c) : ''} · BBC forecast">${WXI(w ? w.c : -1, night, 22)}<span><b>${w && isFinite(w.t) ? Math.round(w.t) + '°' : '–°'}</b><small>${esc(p.n)}</small></span></a>` }).join('');
+    return `<a class="wxc${p.here ? ' here' : ''}" data-sid="${placeKey(p)}" draggable="false" href="${esc(bbcUrl(p))}" target="_blank" rel="noopener" title="${esc(p.n)}${w ? ' · ' + WMO(w.c) : ''} · BBC forecast">${WXI(w ? w.c : -1, night, 22)}<span><b>${w && isFinite(w.t) ? Math.round(w.t) + '°' : '–°'}</b><small>${esc(p.n)}</small></span></a>` }).join('');
+  $$('.wrow').forEach(r => { const g = SET.groupOrder || ['times', 'weather']; g.forEach(k => { const el = r.querySelector(`[data-sid="${k}"]`); if (el) r.appendChild(el) }) });
   $$('[data-times]').forEach(e => e.innerHTML = times);
   $$('[data-weather]').forEach(e => e.innerHTML = wx);
   const pr = mk.open && mk.s ? (now - mk.s.open) / (mk.s.close - mk.s.open) : 0;
@@ -286,7 +307,7 @@ function donut(el, items) {
   const draw = () => {
     const W = svg.clientWidth, H = svg.clientHeight; const r = Math.min(W, H) / 2 - 6, ir = r * .64, cx = W / 2, cy = H / 2; let a = -Math.PI / 2, h = ''; const tot = items.reduce((s, i) => s + i.v, 0) || 1;
     items.forEach((it, i) => { const f = it.v / tot, a2 = a + f * Math.PI * 2 - 0.0001, lg = f > .5 ? 1 : 0; const P = (rr, aa) => (cx + rr * Math.cos(aa)).toFixed(2) + ' ' + (cy + rr * Math.sin(aa)).toFixed(2); h += `<path d="M${P(r, a)}A${r} ${r} 0 ${lg} 1 ${P(r, a2)}L${P(ir, a2)}A${ir} ${ir} 0 ${lg} 0 ${P(ir, a)}Z" fill="${pal[i % pal.length]}" stroke="var(--bg)" stroke-width="3"><title>${esc(it.n)} ${(f * 100).toFixed(2)}%</title></path>`; a += f * Math.PI * 2 });
-    h += `<text x="${cx}" y="${cy - 2}" text-anchor="middle" style="font:300 22px var(--f-head);fill:var(--ink)">${usd(tot, 0)}</text><text x="${cx}" y="${cy + 18}" text-anchor="middle">${items.length} holdings</text>`; svg.innerHTML = h;
+    h += `<text x="${cx}" y="${cy - 2}" text-anchor="middle" style="font:300 ${Math.max(24, Math.min(34, r * .24)).toFixed(0)}px var(--f-head);fill:var(--ink);letter-spacing:-.03em">${usd(tot, 0)}</text><text x="${cx}" y="${cy + 24}" text-anchor="middle">${items.length} holdings</text>`; svg.innerHTML = h;
   };
   new ResizeObserver(draw).observe(svg); draw(); return pal;
 }
@@ -448,7 +469,7 @@ V['order-book'] = () => {
 };
 
 V.weight = () => { const m = mainTotals(); const it = m.h.map(x => ({ n: x.n, v: x.val })).sort((a, b) => b.v - a.v); if (m.cash > 0) it.push({ n: 'USD cash', v: m.cash }); const top = it[0]; return `${errBox(['main.weight'])}<div class="ph"><div><h1>${esc(pageName('weight'))}</h1><div class="sub">${top ? `${esc(top.n)} is ${(top.v / m.total * 100).toFixed(1)}% of the portfolio.` : ''}</div></div></div><div class="grid"><div class="pn s6"><div class="fig" id="wFig"><svg></svg></div></div><div class="pn s6"><h3>Weights <small>At live prices</small></h3><div id="wLeg"></div></div></div>` };
-V.weight.mount = () => { const m = mainTotals(); const it = m.h.map(x => ({ n: x.n, v: x.val })).sort((a, b) => b.v - a.v); if (m.cash > 0) it.push({ n: 'USD cash', v: m.cash }); const pal = donut($('#wFig'), it); $('#wLeg').innerHTML = it.map((x, i) => `<div class="brow" style="grid-template-columns:minmax(110px,150px) minmax(0,1fr) auto"><span><i style="display:inline-block;width:9px;height:9px;border-radius:3px;background:${pal[i % pal.length]};margin-right:8px"></i>${esc(x.n)}</span><div><div class="bar" style="width:${x.v / (it[0].v || 1) * 100}%;background:${pal[i % pal.length]}"></div></div><span class="num">${(x.v / m.total * 100).toFixed(2)}% · ${usd(x.v, 0)}</span></div>`).join('') };
+V.weight.mount = () => { const m = mainTotals(); const it = m.h.map(x => ({ n: x.n, v: x.val })).sort((a, b) => b.v - a.v); if (m.cash > 0) it.push({ n: 'USD cash', v: m.cash }); const pal = donut($('#wFig'), it); $('#wLeg').innerHTML = it.map((x, i) => `<div class="brow" style="grid-template-columns:minmax(110px,150px) minmax(0,1fr) auto"><span><i style="display:inline-block;width:9px;height:9px;border-radius:3px;background:${pal[i % pal.length]};margin-right:8px"></i>${esc(x.n)}</span><div><div class="bar" style="width:${x.v / (it[0].v || 1) * 100}%;background:${pal[i % pal.length]}"></div></div><span class="wamt"><b>${(x.v / m.total * 100).toFixed(2)}%</b><small>${usd(x.v, 0)}</small></span></div>`).join('') };
 
 V['market-clock'] = () => `<div class="ph"><h1>${esc(pageName('market-clock'))}</h1></div><div class="grid"><div class="pn s6" id="mc"></div><div class="pn s6"><h3>Upcoming NYSE sessions</h3><div id="mcList"></div><p class="note">Regular hours 9:30 to 16:00 New York time, with holidays and early closes built in.</p></div></div>`;
 function tickClock() {
@@ -670,7 +691,7 @@ async function enter(session, silent) {
   SET = normalise(us?.settings || local || { ...SET, view: inv.role === 'Owner' ? 'manager' : 'investor' });
   if (inv.role !== 'Owner') SET.view = 'investor';
   store('bi_settings_last', SET); applyLook();
-  const hr = new Date().getHours(); $('#greetT').textContent = (hr < 12 ? 'Good morning, ' : hr < 18 ? 'Good afternoon, ' : 'Good evening, ') + inv.name.split(' ')[0]; const dn = new Date(); $('#calM').textContent = dn.toLocaleDateString('en-GB', { month: 'short' }); $('#calD').textContent = dn.getDate(); $('#greetD').textContent = dn.toLocaleDateString('en-GB', { weekday: 'long' }) + ' · ' + dn.toLocaleDateString('en-GB', { month: 'long', year: 'numeric' });
+  const hr = new Date().getHours(); $('#greetT').textContent = (hr < 12 ? 'Good morning, ' : hr < 18 ? 'Good afternoon, ' : 'Good evening, ') + inv.name.split(' ')[0]; const dn = new Date(); $('#calD').textContent = dn.getDate(); $('#calM').textContent = dn.toLocaleDateString('en-GB', { month: 'short' }); $('#calW').textContent = dn.toLocaleDateString('en-GB', { weekday: 'long' }); $('#calY').textContent = dn.getFullYear();
   $('#whoName').textContent = inv.name; $('#whoRole').textContent = inv.role === 'Owner' ? 'Fund owner' : 'Investor';
   buildNav();
   await startData();
@@ -692,7 +713,9 @@ document.addEventListener('click', async e => {
   const t = e.target.closest('button,a'); if (!t) return;
   if (t.dataset.copy) { try { await navigator.clipboard.writeText(t.dataset.copy); toast('Email address copied') } catch (err) { toast(t.dataset.copy) } }
   if (t.hasAttribute('data-theme-toggle')) { SET.mode = SET.mode === 'light' ? 'dark' : 'light'; saveSettings(); if (cur && V[cur]) render(); if (cur === 'home') startHero() }
-  if (t.id === 'logout') logout();
+  if (t.closest('#whoBtn')) { const o = $('#who').classList.toggle('open'); $('#whoBtn').setAttribute('aria-expanded', o) } else if (!t.closest('#whoMenu')) $('#who')?.classList.remove('open');
+  if (t.closest('#logout')) { $('#who').classList.remove('open'); logout() }
+  if (t.closest('#whoSettings')) { $('#who').classList.remove('open'); location.hash = '#settings' }
   if (t.id === 'burger') $('#app').classList.toggle('drawer');
   if (t.closest('#modeSw') && t.dataset.mode) { SET.view = t.dataset.mode; saveSettings(); buildNav(); const r = (location.hash || '').slice(1); const d = PAGES.find(x => x[0] === r); if (d && d[3] && SET.view !== 'manager') location.hash = '#overview'; else render(); toast(SET.view === 'manager' ? 'Manager mode: you can add and edit' : 'Investor mode: the view your investors see') }
   if (t.closest('#rng') && t.dataset.r) { range = t.dataset.r; render() }
@@ -804,7 +827,7 @@ async function loadPublicPrices() {
 
 // ================= tick and boot =================
 setInterval(() => { renderWorld(); if (cur == 'market-clock' && authed) tickClock(); const a = $('#liveAge'); if (a && lastQ) { const mk = market(Date.now()); a.textContent = mk.open ? `Live · prices ${Math.round((Date.now() - lastQ) / 1000)}s old` : 'Market closed · last prices' } }, 1000);
-renderWorld(); loadWeather(); locate(false); setInterval(() => { if (!document.hidden) loadWeather() }, 600000);
+renderWorld(); bindWorldDrag(); loadWeather(); locate(false); setInterval(() => { if (!document.hidden) loadWeather() }, 600000);
 loadPublicPrices(); setInterval(() => { if (!document.hidden && !authed) loadPublicPrices() }, 60000);
 if (!sb) route();
 else {
@@ -815,3 +838,4 @@ else {
   });
 }
 }
+addEventListener('hashchange', () => document.getElementById('who')?.classList.remove('open'));
