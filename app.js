@@ -23,11 +23,34 @@ const today = () => { const d = new Date(); return `${d.getFullYear()}-${pad(d.g
 const store = (k, v) => { try { if (v === undefined) return JSON.parse(localStorage.getItem(k)); localStorage.setItem(k, JSON.stringify(v)) } catch (e) { return null } };
 const toast = t => { const d = document.createElement('div'); d.className = 'toast'; d.textContent = t; document.body.appendChild(d); setTimeout(() => d.remove(), 2600) };
 const debounce = (f, ms) => { let t; return (...a) => { clearTimeout(t); t = setTimeout(() => f(...a), ms) } };
+// Drag-and-drop reordering that works with mouse, trackpad and touch.
+function sortable(box, itemSel, onDone, handleSel) {
+  if (!box) return;
+  box.addEventListener('pointerdown', e => {
+    if (e.button) return;
+    const h = e.target.closest(handleSel || itemSel); if (!h || !box.contains(h)) return;
+    const it = h.closest(itemSel); if (!it || it.parentElement !== box) return;
+    e.preventDefault();
+    const r0 = it.getBoundingClientRect(), dx = e.clientX - r0.left, dy = e.clientY - r0.top;
+    const ghost = it.cloneNode(true); ghost.classList.add('drag-ghost'); Object.assign(ghost.style, { width: r0.width + 'px', height: r0.height + 'px', left: '0px', top: '0px', transform: `translate(${r0.left}px,${r0.top}px)` });
+    document.body.appendChild(ghost); it.classList.add('sorting'); document.body.classList.add('is-sorting');
+    const kids = () => [...box.children].filter(c => c.matches(itemSel));
+    const move = ev => {
+      ghost.style.transform = `translate(${ev.clientX - dx}px,${ev.clientY - dy}px)`;
+      const over = document.elementFromPoint(ev.clientX, ev.clientY)?.closest(itemSel);
+      if (over && over !== it && over.parentElement === box) { const k = kids(); box.insertBefore(it, k.indexOf(over) > k.indexOf(it) ? over.nextSibling : over) }
+      if (ev.clientY < 70) scrollBy(0, -12); else if (ev.clientY > innerHeight - 70) scrollBy(0, 12);
+    };
+    const up = () => { removeEventListener('pointermove', move); removeEventListener('pointerup', up); removeEventListener('pointercancel', up); ghost.remove(); it.classList.remove('sorting'); document.body.classList.remove('is-sorting'); onDone(kids().map(c => c.dataset.sid)) };
+    addEventListener('pointermove', move); addEventListener('pointerup', up); addEventListener('pointercancel', up);
+  });
+}
+const HANDLE = '<span class="drag-h" title="Drag to move" aria-label="Drag to move"><svg width="12" height="16" viewBox="0 0 12 16" fill="currentColor"><circle cx="3" cy="3" r="1.5"/><circle cx="9" cy="3" r="1.5"/><circle cx="3" cy="8" r="1.5"/><circle cx="9" cy="8" r="1.5"/><circle cx="3" cy="13" r="1.5"/><circle cx="9" cy="13" r="1.5"/></svg></span>';
 
 // ================= logo =================
-const LOGO = (h = 20) => `<svg height="${h}" viewBox="11.5 19 41 26" aria-label="MB" role="img"><defs><linearGradient id="lg${h}" gradientUnits="userSpaceOnUse" x1="8" y1="6" x2="56" y2="58"><stop offset="0" style="stop-color:color-mix(in srgb,var(--acc) 40%,#fff)"/><stop offset=".35" style="stop-color:var(--acc)"/><stop offset=".7" style="stop-color:var(--acc2)"/><stop offset="1" style="stop-color:color-mix(in srgb,var(--acc) 70%,#fff)"/></linearGradient></defs><g fill="none" stroke="url(#lg${h})"><path d="M16.5 20.5V43.5" stroke-width="3.2"/><path d="M16.5 20.5L27 41" stroke-width="1.2"/><path d="M27 41L37.5 20.5" stroke-width="3"/><path d="M37.5 20.5V43.5" stroke-width="3.2"/><path d="M37.5 20.5H43.2C49.6 20.5 49.6 31.6 43.2 31.6H37.5M37.5 31.6H44.2C51.4 31.6 51.4 43.5 44.2 43.5H37.5" stroke-width="1.9"/><path d="M12.6 43.5H20.4M12.6 20.5H16.5M33.6 43.5H37.5" stroke-width="1"/></g></svg>`;
-$('#brandPub').innerHTML = LOGO(22) + '<b>Bougourd</b><small>Investments</small>';
-$('#brandApp').innerHTML = LOGO(20) + '<b>Bougourd</b><small>Investments</small>';
+const LOGO = (h = 26) => `<svg height="${h}" viewBox="0 0 44 30" aria-label="BI" role="img"><defs><linearGradient id="lg${h}" x1="0" y1="0" x2="1" y2="1"><stop offset="0" style="stop-color:color-mix(in srgb,var(--acc) 45%,#fff)"/><stop offset=".45" style="stop-color:var(--acc)"/><stop offset="1" style="stop-color:var(--acc2)"/></linearGradient></defs><text x="22" y="24" text-anchor="middle" font-family="'Cormorant Garamond',Georgia,serif" font-weight="700" font-size="29" letter-spacing="-1.5" fill="url(#lg${h})">BI</text><path d="M6 28.2h32" stroke="url(#lg${h})" stroke-width=".8"/></svg>`;
+$('#brandPub').innerHTML = LOGO(30) + '<b>Bougourd Investments</b>';
+$('#brandApp').innerHTML = LOGO(28) + '<b>Bougourd Investments</b>';
 
 // ================= look: templates, fonts, settings =================
 const TEMPLATES = {
@@ -70,6 +93,8 @@ const DEFAULTS = () => ({
   view: 'manager', start: 'overview',
   pages: PAGES.map(p => ({ id: p[0], name: '', hidden: false })),
   widgets: WIDGETS.map(w => ({ id: w[0], size: w[2], hidden: false })),
+  timeOrder: ['here', 'Dubai', 'London', 'Guernsey', 'Bangkok', 'New York'], wxOrder: ['here', 'Dubai', 'London', 'Guernsey', 'Bangkok', 'New York'],
+  hideTime: [], hideWx: [], charts: {}, layouts: {},
 });
 let SET = DEFAULTS();
 
@@ -79,6 +104,7 @@ function normalise(s) {
   s.pages = s.pages.filter(p => PAGE_IDS.includes(p.id));
   const wids = new Set(s.widgets.map(w => w.id)); WIDGETS.forEach(w => { if (!wids.has(w[0])) s.widgets.push({ id: w[0], size: w[2], hidden: false }) });
   s.widgets = s.widgets.filter(w => WIDGETS.some(x => x[0] === w.id));
+  ['timeOrder', 'wxOrder'].forEach(k => { const all = d[k]; s[k] = s[k].filter(x => all.includes(x)).concat(all.filter(x => !s[k].includes(x))) });
   return s;
 }
 function fontLink(list) {
@@ -92,7 +118,7 @@ function applyLook(s = SET) {
   const vars = {
     '--acc': acc, '--acc2': s.accent ? `color-mix(in srgb, ${s.accent} 70%, #000)` : t.acc2, '--acc-ink': t.ink,
     '--bg': (light ? t.light : t.dark)[0], '--bg2': (light ? t.light : t.dark)[1],
-    '--fs': (15 * (s.scale || 100) / 100).toFixed(2) + 'px', '--big': FIG[s.figure] || FIG.m, '--kpi': KPI[s.figure] || KPI.m,
+    '--fs': (16 * (s.scale || 100) / 100).toFixed(2) + 'px', '--big': FIG[s.figure] || FIG.m, '--kpi': KPI[s.figure] || KPI.m,
     '--f-body': `"${s.fontBody}",Inter,system-ui,sans-serif`, '--f-head': `"${s.fontHead}",Inter,system-ui,sans-serif`,
     '--pad': s.density === 'compact' ? '14px' : '20px', '--gap': s.density === 'compact' ? '10px' : '16px', '--r': s.density === 'compact' ? '14px' : '18px',
   };
@@ -100,9 +126,7 @@ function applyLook(s = SET) {
   document.documentElement.dataset.mode = light ? 'light' : 'dark';
   $('#app').classList.toggle('icons', s.sidebar === 'icons');
   fontLink([s.fontBody, s.fontHead]);
-  $$('[data-theme-toggle]').forEach(b => b.innerHTML = light
-    ? '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg>'
-    : '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>');
+  $$('[data-theme-toggle]').forEach(b => { b.setAttribute('aria-checked', light ? 'false' : 'true'); b.innerHTML = '<span class="ts-ico sun"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg></span><span class="ts-ico moon"><svg width="12" height="12" viewBox="0 0 24 24" fill="currentColor"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg></span><span class="knob"></span>' });
   store('bi_look', { vars, mode: s.mode });
 }
 const saveRemote = debounce(async () => {
@@ -193,15 +217,19 @@ const market = now => { const p = parts(now, 'America/New_York'); const b = Date
 const dur = ms => { let t = Math.max(0, Math.floor(ms / 1000)); const d = Math.floor(t / 86400); t %= 86400; const h = Math.floor(t / 3600), m = Math.floor(t % 3600 / 60), s = t % 60; return (d ? d + 'd ' : '') + pad(h) + ':' + pad(m) + ':' + pad(s) };
 const tfmt = (t, tz, o = {}) => new Intl.DateTimeFormat('en-GB', Object.assign({ timeZone: tz, hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }, o)).format(new Date(t));
 
+const orderedPlaces = key => { const list = placesList(); const here = list.find(p => p.here); const ord = SET[key] || []; const hidden = SET[key === 'timeOrder' ? 'hideTime' : 'hideWx'] || [];
+  const byKey = k => k === 'here' ? (here && !PLACES.some(p => p.n === here.n) ? here : null) : list.find(p => p.n === k);
+  return ord.map(byKey).filter(Boolean).filter(p => !hidden.includes(PLACES.some(x => x.n === p.n) ? p.n : 'here')) };
 function renderWorld() {
   const now = Date.now(), mk = market(now);
-  const chips = placesList().map(p => {
-    const w = WX[p.n];
-    const night = w ? !w.day : (() => { const h = parts(now, p.tz).h; return h < 6 || h >= 18 })();
-    return `<a class="wc${p.here ? ' here' : ''}" href="${esc(bbcUrl(p))}" target="_blank" rel="noopener" title="${esc(p.n)}${w ? ' · ' + WMO(w.c) : ''} · BBC forecast">${WXI(w ? w.c : -1, night)}<span class="t"><small>${p.here ? 'You · ' : ''}${esc(p.n)}</small><b>${tfmt(now, p.tz)}<span class="tmp">${w && isFinite(w.t) ? Math.round(w.t) + '°' : ''}</span></b></span></a>`;
-  }).join('');
-  const mkc = `<a class="wc mk" href="${authed ? '#market-clock' : '#home'}"><span class="dot${mk.open ? ' on' : ''}"></span><span class="t"><small>NYSE ${mk.open ? 'closes in' : 'opens in'}</small><b>${dur(mk.next - now)}</b></span></a>`;
-  $$('[data-world]').forEach(w => w.innerHTML = chips + mkc);
+  const times = orderedPlaces('timeOrder').map(p => `<div class="tc${p.here ? ' here' : ''}" title="${esc(p.n)} local time"><small>${p.here ? '<i class="pin"></i>' : ''}${esc(p.n)}</small><b>${tfmt(now, p.tz)}</b></div>`).join('');
+  const wx = orderedPlaces('wxOrder').map(p => { const w = WX[p.n]; const night = w ? !w.day : (() => { const h = parts(now, p.tz).h; return h < 6 || h >= 18 })();
+    return `<a class="wxc${p.here ? ' here' : ''}" href="${esc(bbcUrl(p))}" target="_blank" rel="noopener" title="${esc(p.n)}${w ? ' · ' + WMO(w.c) : ''} · BBC forecast">${WXI(w ? w.c : -1, night, 22)}<span><b>${w && isFinite(w.t) ? Math.round(w.t) + '°' : '–°'}</b><small>${esc(p.n)}</small></span></a>` }).join('');
+  $$('[data-times]').forEach(e => e.innerHTML = times);
+  $$('[data-weather]').forEach(e => e.innerHTML = wx);
+  const pr = mk.open && mk.s ? (now - mk.s.open) / (mk.s.close - mk.s.open) : 0;
+  const mkHTML = `<span class="mk-dot${mk.open ? ' on' : ''}"></span><span class="mk-t"><small>${mk.open ? 'NYSE open · closes in' : mk.phase === 'Pre-market' ? 'Pre-market · opens in' : 'NYSE closed · opens in'}</small><b>${dur(mk.next - now)}</b></span>${mk.open ? `<span class="mk-bar"><i style="width:${(pr * 100).toFixed(1)}%"></i></span>` : ''}`;
+  $$('[data-market]').forEach(e => { e.innerHTML = mkHTML; e.setAttribute('href', authed ? '#market-clock' : '#home') });
 }
 
 // ================= state =================
@@ -210,8 +238,12 @@ let authed = false, chans = [], qPoll = 0, lastQ = 0, cur = '';
 const isMgr = () => S.inv && S.inv.role === 'Owner' && SET.view === 'manager';
 
 // ================= charts =================
+const CHART_STYLES = [['area', 'Area'], ['line', 'Line'], ['smooth', 'Smooth'], ['glow', 'Neon glow'], ['steps', 'Stepped'], ['bars', 'Bars'], ['dots', 'Dots']];
+const chartSel = key => `<select class="chs" data-chs="${key}" aria-label="Chart style">${CHART_STYLES.map(([v, l]) => `<option value="${v}"${(SET.charts[key] || 'area') === v ? ' selected' : ''}>${l}</option>`).join('')}</select>`;
+const smoothPath = P => { if (P.length < 3) return P.map((p, i) => (i ? 'L' : 'M') + p[0].toFixed(1) + ' ' + p[1].toFixed(1)).join(''); let d = `M${P[0][0].toFixed(1)} ${P[0][1].toFixed(1)}`; for (let i = 0; i < P.length - 1; i++) { const p0 = P[i - 1] || P[i], p1 = P[i], p2 = P[i + 1], p3 = P[i + 2] || p2; const c1 = [p1[0] + (p2[0] - p0[0]) / 6, p1[1] + (p2[1] - p0[1]) / 6], c2 = [p2[0] - (p3[0] - p1[0]) / 6, p2[1] - (p3[1] - p1[1]) / 6]; d += `C${c1[0].toFixed(1)} ${c1[1].toFixed(1)} ${c2[0].toFixed(1)} ${c2[1].toFixed(1)} ${p2[0].toFixed(1)} ${p2[1].toFixed(1)}` } return d };
 function lineChart(el, series, o = {}) {
   if (!el) return;
+  const style = (o.key && SET.charts[o.key]) || 'area';
   const svg = el.querySelector('svg'), tip = el.querySelector('.tip');
   const draw = () => {
     const W = svg.clientWidth, H = svg.clientHeight; if (!W || !H) return;
@@ -224,10 +256,18 @@ function lineChart(el, series, o = {}) {
     const fy = o.fy || (v => Math.abs(v) >= 1000 ? '$' + (v / 1000).toLocaleString('en-US', { maximumFractionDigits: 1 }) + 'k' : usd(v, 0));
     let g = ''; for (let v = Math.ceil(y0 / step) * step; v <= y1; v += step) g += `<line x1="${L}" x2="${W - R}" y1="${Y(v)}" y2="${Y(v)}" stroke="var(--ln)" stroke-dasharray="2 5"/><text x="${L - 8}" y="${Y(v) + 4}" text-anchor="end">${fy(v)}</text>`;
     const nT = W < 520 ? 3 : 6; for (let i = 0; i <= nT; i++) { const t = x0 + (x1 - x0) * i / nT; g += `<text x="${X(t)}" y="${H - 6}" text-anchor="${i == 0 ? 'start' : i == nT ? 'end' : 'middle'}">${new Date(t).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}</text>` }
-    let p = ''; series.forEach((s, i) => {
-      const d = s.pts.map((q, j) => (j ? 'L' : 'M') + X(q.x).toFixed(1) + ' ' + Y(q.y).toFixed(1)).join('');
-      if (i == 0 && o.area !== false) p += `<defs><linearGradient id="g${el.id}" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="var(--acc)" stop-opacity=".22"/><stop offset="1" stop-color="var(--acc)" stop-opacity="0"/></linearGradient></defs><path d="${d}L${X(s.pts.at(-1).x)} ${H - B}L${X(s.pts[0].x)} ${H - B}Z" fill="url(#g${el.id})"/>`;
-      p += `<path d="${d}" fill="none" stroke="${s.c || 'var(--acc)'}" stroke-width="${i == 0 ? 1.8 : 1.3}" stroke-linejoin="round" stroke-linecap="round"/>`;
+    let p = `<defs><linearGradient id="g${el.id}" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="var(--acc)" stop-opacity="${style === 'glow' ? .32 : .22}"/><stop offset="1" stop-color="var(--acc)" stop-opacity="0"/></linearGradient><filter id="f${el.id}" x="-5%" y="-20%" width="110%" height="140%"><feGaussianBlur stdDeviation="4" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter></defs>`;
+    series.forEach((s, i) => {
+      const P = s.pts.map(q => [X(q.x), Y(q.y)]), base = H - B, col = s.c || 'var(--acc)';
+      let d;
+      if (style === 'smooth') d = smoothPath(P);
+      else if (style === 'steps') d = P.map((q, j) => j ? `H${q[0].toFixed(1)}V${q[1].toFixed(1)}` : `M${q[0].toFixed(1)} ${q[1].toFixed(1)}`).join('');
+      else d = P.map((q, j) => (j ? 'L' : 'M') + q[0].toFixed(1) + ' ' + q[1].toFixed(1)).join('');
+      if (style === 'bars') { const bw = Math.max(1, (W - L - R) / P.length * .7); p += P.map((q, j) => `<rect x="${(q[0] - bw / 2).toFixed(1)}" y="${q[1].toFixed(1)}" width="${bw.toFixed(1)}" height="${Math.max(0, base - q[1]).toFixed(1)}" rx="${Math.min(2, bw / 2)}" fill="${j === P.length - 1 ? col : `url(#g${el.id})`}" stroke="${col}" stroke-opacity=".35" stroke-width=".5"/>`).join(''); return }
+      if (style === 'dots') { p += P.map((q, j) => `<circle cx="${q[0].toFixed(1)}" cy="${q[1].toFixed(1)}" r="${j === P.length - 1 ? 3.5 : 1.8}" fill="${col}" opacity="${(.35 + .65 * j / P.length).toFixed(2)}"/>`).join(''); return }
+      if (i == 0 && style !== 'line') p += `<path d="${d}L${P.at(-1)[0]} ${base}L${P[0][0]} ${base}Z" fill="url(#g${el.id})"/>`;
+      p += `<path d="${d}" fill="none" stroke="${col}" stroke-width="${style === 'glow' ? 2.2 : i == 0 ? 1.8 : 1.3}" stroke-linejoin="round" stroke-linecap="round"${style === 'glow' ? ` filter="url(#f${el.id})"` : ''}/>`;
+      if (i == 0) p += `<circle cx="${P.at(-1)[0]}" cy="${P.at(-1)[1]}" r="3.5" fill="${col}"/>`;
     });
     svg.innerHTML = g + p + `<line id="cx" y1="${T}" y2="${H - B}" stroke="var(--mu)" stroke-dasharray="3 4" visibility="hidden"/><circle id="cd" r="5" fill="var(--bg)" stroke="var(--acc)" stroke-width="2" visibility="hidden"/><rect x="${L}" y="0" width="${W - L - R}" height="${H}" fill="transparent"/>`;
     const pts = series[0].pts;
@@ -255,19 +295,34 @@ const figHTML = (id, c = '') => `<div class="fig ${c}" id="${id}"><svg></svg><di
 // ================= derived data =================
 const rows = (a, from = 1) => (a || []).slice(from).filter(r => r && r.some(c => String(c).trim() !== ''));
 function quotes() { const m = {}; Object.values(S.q).forEach(q => { m[q.name] = { p: +q.price, ch: +q.change, cp: +q.change_pct, pc: +q.prev_close, t: q.quote_time, ty: q.kind, tk: q.symbol } }); return m }
+// The sheet's own valuation is the official figure. A holding moves away from it only
+// when its live quote belongs to a trading session after the sheet's "Last valuation" date.
+const valDate = () => { const r = rows(S.main.weight).find(r => /last valuation/i.test(r[0])); const d = r && pdate(r[1]); return d ? `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}` : '' };
+const nyDate = t => { if (!t) return ''; const p = parts(Date.parse(t), 'America/New_York'); return `${p.y}-${pad(p.m)}-${pad(p.d)}` };
 function holdings() {
-  const q = quotes(), avg = {}; rows(S.main.avg).forEach(r => { avg[r[0]] = { p: num(r[3]) || num(r[1]), sh: num(r[4]) || num(r[2]) } });
+  const q = quotes(), avg = {}, vd = valDate(); rows(S.main.avg).forEach(r => { avg[r[0]] = { p: num(r[3]) || num(r[1]), sh: num(r[4]) || num(r[2]) } });
   return rows(S.main.weight).filter(r => isFinite(num(r[3])) && !/total|last/i.test(r[0])).map(r => {
-    const sh = num(r[3]), sv = num(r[2]), qq = q[r[0]] || {}; const px = isFinite(qq.p) ? qq.p : sv / sh; const val = sh * px; const a = avg[r[0]] || {};
-    return { n: r[0], sh, sheetVal: sv, px, ch: qq.ch, cp: qq.cp, day: isFinite(qq.ch) ? qq.ch * sh : NaN, val, avg: a.p, cost: a.p * sh, pl: val - a.p * sh, tk: qq.tk || '' };
+    const sh = num(r[3]), sv = num(r[2]), qq = q[r[0]] || {}; const a = avg[r[0]] || {};
+    const live = isFinite(qq.ch) && isFinite(sv) && vd && nyDate(qq.t) > vd;
+    const val = isFinite(sv) ? sv + (live ? qq.ch * sh : 0) : sh * qq.p;
+    const px = isFinite(qq.p) ? qq.p : sv / sh;
+    return { n: r[0], sh, sheetVal: sv, px, ch: qq.ch, cp: qq.cp, day: isFinite(qq.ch) ? qq.ch * sh : NaN, live, val, avg: a.p, cost: a.p * sh, pl: val - a.p * sh, tk: qq.tk || '' };
   });
 }
 function dashVal(label) { for (const r of S.main.dash || []) for (let i = 0; i < r.length - 1; i++) if (String(r[i]).trim() == label) return r[i + 1]; return '' }
-function mainTotals() { const h = holdings(); const sheetStocks = h.reduce((s, x) => s + x.sheetVal, 0); const sheetTot = num(dashVal('Current Portfolio Value')); const cash = isFinite(sheetTot) && sheetTot - sheetStocks > 0.005 ? sheetTot - sheetStocks : 0; const stocks = h.reduce((s, x) => s + x.val, 0); const day = h.reduce((s, x) => s + (isFinite(x.day) ? x.day : 0), 0); return { h, stocks, cash, total: stocks + cash, day, dayPct: day / (stocks - day || 1), sheetTot } }
+function mainTotals() {
+  const h = holdings(); const sheetStocks = h.reduce((s, x) => s + (isFinite(x.sheetVal) ? x.sheetVal : 0), 0); const sheetTot = num(dashVal('Current Portfolio Value'));
+  const cash = isFinite(sheetTot) && sheetTot - sheetStocks > 0.005 ? sheetTot - sheetStocks : 0; const stocks = h.reduce((s, x) => s + x.val, 0);
+  const live = h.some(x => x.live);
+  // Intraday: live move since the last close. Otherwise: the sheet's own latest daily P/L.
+  const day = live ? h.reduce((s, x) => s + (isFinite(x.day) ? x.day : 0), 0) : num(dashVal('Latest Daily P/L'));
+  const total = stocks + cash;
+  return { h, stocks, cash, total, day, dayPct: isFinite(day) ? day / (total - day || 1) : NaN, sheetTot, live, vd: valDate() };
+}
 function returnsSeries() { return rows(S.main.returns).map(r => ({ x: +pdate(r[0]), y: num(r[4]), d: r[0] })).filter(p => p.x && isFinite(p.y)) }
 function fund(daily) { const pts = rows(daily).map(r => ({ x: +pdate(r[0]), y: num(r[3]), r: num(r[1]), rp: pct(r[2]) })).filter(p => p.x && isFinite(p.y)); const start = pts[0]?.y, last = pts.at(-1)?.y; return { pts, start, last, ret: last - start, retp: start ? (last - start) / start : NaN } }
 const otherFunds = () => { const b = fund(S.bet.daily).last, t = fund(S.trd.daily).last; return (isFinite(b) ? b : 0) + (isFinite(t) ? t : 0) };
-const dayLabel = () => market(Date.now()).open ? 'today' : 'last session';
+const dayLabel = () => mainTotals().live ? 'today' : 'last session';
 function orders() { return rows(S.main.orders).map(r => ({ d: pdate(r[0]), ds: r[0], ty: r[1], st: r[2], px: num(r[3]), q: num(r[4]), amt: num(r[5]) })) }
 function bets() { return rows(S.bet.bets).map((r, i) => ({ row: i + 2, d: pdate(r[0]) || r[0], ev: r[1], odds: num(r[2]), stake: num(r[3]), ret: num(r[4]), tot: num(r[5]), fx: r[6] || '', pick: r[7] || '', st: r[8] || '', res: r[9] || '' })) }
 
@@ -291,7 +346,7 @@ function benchBars() { const b = benchRows(); if (!b.length) return `<div class=
 // ---- overview widgets ----
 const W = {
   total: () => { const m = mainTotals(), mk = market(Date.now()); const at = num(dashVal('All-Time Profit / Loss')), ap = pct(dashVal('All-Time Return')); return `<div class="pn"><div class="lbl">Total holdings, all funds</div><div class="big" data-live="all" style="margin:8px 0 10px">${bigUsd(m.total + otherFunds())}</div><div style="display:flex;gap:14px;flex-wrap:wrap;font-size:13.5px"><span class="num ${cls(m.day)}">${sgn(m.day)} (${pc(m.dayPct)}) ${dayLabel()}</span><span class="num ${cls(at)}">${sgn(at)} (${pc(ap)}) all time</span><span class="mu" style="display:inline-flex;align-items:center;gap:6px"><span class="dot${mk.open ? ' on' : ''}"></span><span id="liveAge">${mk.open ? 'Live' : 'Market closed · last prices'}</span></span></div></div>` },
-  chart: () => `<div class="pn"><h3>Investment portfolio value <span class="seg" id="rng">${['1M', '3M', '6M', 'YTD', 'ALL'].map(r => `<button data-r="${r}" class="${r == range ? 'on' : ''}">${r == 'ALL' ? 'All' : r}</button>`).join('')}</span></h3>${figHTML('ovFig')}</div>`,
+  chart: () => `<div class="pn"><h3>Investment portfolio value <span style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">${chartSel('overview')}<span class="seg" id="rng">${['1M', '3M', '6M', 'YTD', 'ALL'].map(r => `<button data-r="${r}" class="${r == range ? 'on' : ''}">${r == 'ALL' ? 'All' : r}</button>`).join('')}</span></span></h3>${figHTML('ovFig')}</div>`,
   funds: () => { const m = mainTotals(); return `<div class="grid" style="--gap:var(--gap)"><a class="pn kpi s4" href="#holdings"><div class="k">Investment portfolio (live)</div><div class="v" data-live="main">${usd(m.total)}</div><div class="d ${cls(m.day)}">${sgn(m.day)} ${dayLabel()}</div></a><div class="s4">${fundCard('betting-fund', 'Betting fund', fund(S.bet.daily))}</div><div class="s4">${fundCard('trading', 'Trading portfolio', fund(S.trd.daily))}</div></div>` },
   quick: () => `<div class="pn"><h3>Quick actions <small>Writes to your Google Sheets</small></h3><div style="display:flex;flex-wrap:wrap;gap:8px"><a class="btn pri sm" href="#manage" data-tab="order">New order</a><a class="btn sm" href="#manage" data-tab="trade">New trade</a><a class="btn sm" href="#manage" data-tab="bet">New bet</a><a class="btn sm" href="#manage" data-tab="cash">Deposit / withdraw</a><a class="btn sm" href="#manage" data-tab="watch">Add a stock</a></div><p class="note">${syncNote()}</p></div>`,
   reqs: () => { const p = S.reqs.filter(r => r.status === 'Pending'); return `<div class="pn"><h3>Pending requests <small><a href="#requests">All requests</a></small></h3>${p.length ? p.slice(0, 4).map(r => `<div class="brow" style="grid-template-columns:1fr auto auto"><span>${esc(r.type)} · ${esc(r.investors?.name || '')}</span><span class="num">${usd(+r.amount)}</span><a class="btn sm" href="#requests">Review</a></div>`).join('') : '<div class="empty">No pending requests</div>'}</div>` },
@@ -305,17 +360,12 @@ V.overview = () => {
   const ws = SET.widgets.filter(w => !w.hidden && W[w.id] && (!(WIDGETS.find(x => x[0] === w.id) || [])[3] || isMgr()));
   return `${errBox(['main.weight', 'feed.quotes'])}${tapeHTML()}
   <div class="ph"><div><h1>${esc(pageName('overview'))}</h1><div class="sub">${S.synced ? 'Sheets synced ' + new Date(S.synced).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' }) : ''}</div></div><button class="btn sm" id="editLayout">${editing ? 'Done' : 'Customise layout'}</button></div>
-  ${editing ? `<div class="edit-banner">Drag widgets to reorder. Use Half or Full to resize, Hide to remove. Hidden widgets come back in Settings.<button class="btn sm" id="resetLayout">Reset layout</button></div>` : ''}
-  <div class="grid ${editing ? 'editing' : ''}" id="wgrid">${ws.map(w => `<div class="w s${w.size === 6 ? 6 : 12}" data-w="${w.id}" draggable="${editing}"><div class="wbar"><button data-wsize="${w.id}">${w.size === 6 ? 'Full' : 'Half'}</button><button data-whide="${w.id}">Hide</button></div>${W[w.id]()}</div>`).join('')}</div>`;
+  ${editing ? `<div class="edit-banner">Hold the dots on a widget and drag it to a new place. Use Half or Full to resize, Hide to remove. Hidden widgets come back in Settings.<button class="btn sm" id="resetLayout">Reset layout</button></div>` : ''}
+  <div class="grid ${editing ? 'editing' : ''}" id="wgrid">${ws.map(w => `<div class="w s${w.size === 6 ? 6 : 12}" data-sid="${w.id}"><div class="wbar">${HANDLE}<button data-wsize="${w.id}">${w.size === 6 ? 'Full' : 'Half'}</button><button data-whide="${w.id}">Hide</button></div>${W[w.id]()}</div>`).join('')}</div>`;
 };
 V.overview.mount = () => {
-  const p = returnsSeries(), m = mainTotals(); if (p.length && m.total) p.push({ x: Date.now(), y: m.total }); lineChart($('#ovFig'), [{ pts: rangePts(p) }]);
-  const g = $('#wgrid'); if (!g || !editing) return;
-  let dragId = null;
-  g.addEventListener('dragstart', e => { const w = e.target.closest('.w'); if (!w) return; dragId = w.dataset.w; w.classList.add('drag'); e.dataTransfer.effectAllowed = 'move' });
-  g.addEventListener('dragend', e => { const w = e.target.closest('.w'); if (w) w.classList.remove('drag'); $$('.w.over').forEach(x => x.classList.remove('over')) });
-  g.addEventListener('dragover', e => { e.preventDefault(); const w = e.target.closest('.w'); $$('.w.over').forEach(x => x !== w && x.classList.remove('over')); if (w && w.dataset.w !== dragId) w.classList.add('over') });
-  g.addEventListener('drop', e => { e.preventDefault(); const w = e.target.closest('.w'); if (!w || !dragId || w.dataset.w === dragId) return; const a = SET.widgets.findIndex(x => x.id === dragId), b = SET.widgets.findIndex(x => x.id === w.dataset.w); const [it] = SET.widgets.splice(a, 1); SET.widgets.splice(b, 0, it); saveSettings(); render() });
+  const p = returnsSeries(), m = mainTotals(); if (p.length && m.total) p.push({ x: Date.now(), y: m.total }); lineChart($('#ovFig'), [{ pts: rangePts(p) }], { key: 'overview' });
+  if (editing) sortable($('#wgrid'), '.w', ids => { SET.widgets.sort((a, b) => (ids.indexOf(a.id) + 1 || 999) - (ids.indexOf(b.id) + 1 || 999)); saveSettings() }, '.drag-h');
 };
 
 V.holdings = () => {
@@ -327,14 +377,14 @@ V.holdings = () => {
   <div class="pn kpi s3"><div class="k">USD cash</div><div class="v">${usd(m.cash)}</div><div class="d mu">Uninvested</div></div>
   <div class="pn kpi s3"><div class="k">Net deposits</div><div class="v">${usd(num(dashVal('Total Deposits / Withdrawals')))}</div><div class="d mu">All time</div></div>
   <div class="pn kpi s3"><div class="k">Unrealised gain</div><div class="v ${cls(upl)}">${sgn(upl)}</div><div class="d mu">Against average buy prices</div></div>
-  <div class="pn s12"><h3>Portfolio value <small>Daily close, plus now</small></h3>${figHTML('hFig')}</div>
+  <div class="pn s12"><h3>Portfolio value ${chartSel('holdings')}</h3>${figHTML('hFig')}</div>
   <div class="pn s12"><h3>Holdings <small>Live prices</small></h3><div class="scroll"><table class="stack"><thead><tr><th>Holding</th><th class="r">Shares</th><th class="r">Price</th><th class="r">${dayLabel() === 'today' ? 'Today' : 'Last session'}</th><th class="r">Day P/L</th><th class="r">Value</th><th class="r">Avg buy</th><th class="r">Unrealised</th><th class="r">Weight</th></tr></thead><tbody>
   ${m.h.map(x => `<tr><td data-l="Holding"><b>${esc(x.n)}</b> <span class="mu" style="font-size:11.5px">${esc(x.tk)}</span></td><td class="r" data-l="Shares">${x.sh.toFixed(4)}</td><td class="r" data-l="Price">${usd(x.px)}</td><td class="r ${cls(x.cp)}" data-l="Change">${pc(x.cp)}</td><td class="r ${cls(x.day)}" data-l="Day P/L">${sgn(x.day)}</td><td class="r" data-l="Value">${usd(x.val)}</td><td class="r" data-l="Avg buy">${usd(x.avg)}</td><td class="r ${cls(x.pl)}" data-l="Unrealised">${sgn(x.pl)}</td><td class="r" data-l="Weight">${(x.val / m.total * 100).toFixed(2)}%</td></tr>`).join('')}
   <tr><td data-l="Total"><b>Stocks total</b></td><td></td><td></td><td></td><td class="r ${cls(m.day)}" data-l="Day P/L"><b>${sgn(m.day)}</b></td><td class="r" data-l="Value"><b>${usd(m.stocks)}</b></td><td></td><td class="r ${cls(upl)}" data-l="Unrealised">${sgn(upl)}</td><td class="r">${(m.stocks / m.total * 100 || 0).toFixed(2)}%</td></tr>
   <tr><td data-l="Cash"><b>USD</b></td><td></td><td></td><td></td><td></td><td class="r" data-l="Value"><b>${usd(m.cash)}</b></td><td></td><td></td><td class="r">${(m.cash / m.total * 100 || 0).toFixed(2)}%</td></tr></tbody></table></div>
   <p class="note">Shares come from Total Portfolio Weight in your sheet; prices are live. The sheet values were last updated ${esc((rows(S.main.weight).find(r => /last valuation/i.test(r[0])) || [])[1] || '—')}.</p></div></div>`;
 };
-V.holdings.mount = () => { const p = returnsSeries(), m = mainTotals(); if (p.length && m.total) p.push({ x: Date.now(), y: m.total }); lineChart($('#hFig'), [{ pts: p }]) };
+V.holdings.mount = () => { const p = returnsSeries(), m = mainTotals(); if (p.length && m.total) p.push({ x: Date.now(), y: m.total }); lineChart($('#hFig'), [{ pts: p }], { key: 'holdings' }) };
 
 V.performance = () => {
   const b = benchRows(), p = b.find(x => x.n == 'Portfolio'), g = k => dashVal(k), q = quotes(), m = mainTotals();
@@ -359,11 +409,11 @@ function fundView(id, key, sheetName, link, linkName) {
   const f = fund(S[key].daily);
   return `<div class="ph"><div><h1>${esc(pageName(id))}</h1><div class="big" style="margin-top:12px">${bigUsd(isFinite(f.last) ? f.last : 0)}</div><div class="num ${cls(f.ret)}" style="margin-top:8px;font-size:14px">${f.pts.length > 1 ? `${sgn(f.ret)} (${pc(f.retp)}) since ${dfmt(new Date(f.pts[0].x))}` : '<span class="mu">Not funded yet</span>'}</div></div><div style="display:flex;gap:8px">${isMgr() ? `<a class="btn pri" href="#manage" data-tab="${key === 'bet' ? 'bet' : 'trade'}">New ${key === 'bet' ? 'bet' : 'trade'}</a>` : ''}<a class="btn" href="#${link}">${linkName}</a></div></div>
   <div class="grid"><div class="pn kpi s3"><div class="k">Starting fund</div><div class="v">${usd(f.start)}</div></div><div class="pn kpi s3"><div class="k">Days logged</div><div class="v">${Math.max(0, f.pts.length - 1)}</div></div><div class="pn kpi s3"><div class="k">Best day</div><div class="v up">${f.pts.length > 1 ? sgn(Math.max(...f.pts.slice(1).map(p => p.r))) : '—'}</div></div><div class="pn kpi s3"><div class="k">Worst day</div><div class="v dn">${f.pts.length > 1 ? sgn(Math.min(...f.pts.slice(1).map(p => p.r))) : '—'}</div></div>
-  <div class="pn s12"><h3>Fund total <small>From ${sheetName}</small></h3>${figHTML(key + 'Fig')}</div>
+  <div class="pn s12"><h3>Fund total ${chartSel(key)}</h3>${figHTML(key + 'Fig')}</div>
   <div class="pn s12"><h3>Daily returns</h3><div class="scroll"><table class="stack"><thead><tr><th>Date</th><th class="r">Daily return</th><th class="r">Daily return %</th><th class="r">Fund total</th></tr></thead><tbody>${f.pts.length ? [...f.pts].reverse().map(p => `<tr><td data-l="Date">${dfmt(new Date(p.x))}</td><td class="r ${cls(p.r)}" data-l="Return">${isFinite(p.r) ? sgn(p.r) : '—'}</td><td class="r ${cls(p.rp)}" data-l="Return %">${isFinite(p.rp) ? pc(p.rp) : '—'}</td><td class="r" data-l="Total">${usd(p.y)}</td></tr>`).join('') : '<tr><td colspan="4" class="empty">No days logged yet</td></tr>'}</tbody></table></div></div></div>`;
 }
-V['betting-fund'] = () => fundView('betting-fund', 'bet', 'Betting Fund', 'bet-tracker', pageName('bet-tracker')); V['betting-fund'].mount = () => lineChart($('#betFig'), [{ pts: fund(S.bet.daily).pts }]);
-V.trading = () => fundView('trading', 'trd', 'Trading Portfolio', 'trade-history', pageName('trade-history')); V.trading.mount = () => lineChart($('#trdFig'), [{ pts: fund(S.trd.daily).pts }]);
+V['betting-fund'] = () => fundView('betting-fund', 'bet', 'Betting Fund', 'bet-tracker', pageName('bet-tracker')); V['betting-fund'].mount = () => lineChart($('#betFig'), [{ pts: fund(S.bet.daily).pts }], { key: 'bet' });
+V.trading = () => fundView('trading', 'trd', 'Trading Portfolio', 'trade-history', pageName('trade-history')); V.trading.mount = () => lineChart($('#trdFig'), [{ pts: fund(S.trd.daily).pts }], { key: 'trd' });
 
 V['bet-tracker'] = () => {
   const b = bets(), settled = b.filter(x => isFinite(x.ret)), wins = settled.filter(x => x.ret > 0).length, st = b.reduce((s, x) => s + (x.stake || 0), 0), pl = settled.reduce((s, x) => s + x.ret, 0);
@@ -509,7 +559,7 @@ V.requests = () => {
 // ---- settings ----
 let sTab = 'look';
 V.settings = () => {
-  const s = SET, tabs = [['look', 'Appearance'], ['pages', 'Pages'], ['widgets', 'Dashboard'], ['account', 'Account']];
+  const s = SET, tabs = [['look', 'Appearance'], ['pages', 'Pages'], ['widgets', 'Dashboard'], ['world', 'Clocks and weather'], ['account', 'Account']];
   let body = '';
   if (sTab === 'look') body = `<div class="grid"><div class="s8" style="display:grid;gap:18px">
     <div class="field"><span class="lbl">Mode</span><div class="seg" data-set="mode">${[['dark', 'Dark'], ['light', 'Light']].map(([v, l]) => `<button data-v="${v}" class="${s.mode === v ? 'on' : ''}">${l}</button>`).join('')}</div></div>
@@ -524,8 +574,10 @@ V.settings = () => {
     <div class="field"><label for="sStart">Open on</label><select class="inp" id="sStart">${s.pages.filter(p => !p.hidden).map(p => `<option value="${p.id}"${s.start === p.id ? ' selected' : ''}>${esc(pageName(p.id))}</option>`).join('')}</select></div></div>
     <div><button class="btn sm" id="sReset">Reset all settings</button></div></div>
     <div class="s4"><div class="lbl" style="margin-bottom:8px">Preview</div><div class="preview"><div class="lbl">Total holdings</div><div class="big" style="margin:6px 0">${bigUsd(mainTotals().total + otherFunds() || 41250.55)}</div><div class="up" style="font-size:13px">+$312.40 (+0.76%) today</div><div class="pn" style="margin-top:14px"><h3>Holdings</h3><div class="brow"><span>Apple</span><div><div class="bar" style="width:70%"></div></div><span class="num">31%</span></div><div class="brow"><span>QQQ</span><div><div class="bar" style="width:52%"></div></div><span class="num">23%</span></div></div><div style="display:flex;gap:8px;margin-top:14px"><span class="btn pri sm">Primary</span><span class="btn sm">Secondary</span></div></div></div></div>`;
-  if (sTab === 'pages') body = `<p class="mu" style="margin-top:0;font-size:14px">Rename, reorder or hide pages in your menu. This only changes your own log-in.</p><div class="stack-list">${s.pages.map((p, i) => { const def = PAGES.find(x => x[0] === p.id); return `<div><span style="display:flex;gap:2px"><button class="iconbtn" style="width:32px;height:32px" data-pmove="${i}" data-d="-1" aria-label="Move up"${i === 0 ? ' disabled' : ''}>↑</button><button class="iconbtn" style="width:32px;height:32px" data-pmove="${i}" data-d="1" aria-label="Move down"${i === s.pages.length - 1 ? ' disabled' : ''}>↓</button></span><input class="inp" data-pname="${p.id}" value="${esc(p.name)}" placeholder="${esc(def[1])}" style="flex:1"><label style="display:flex;gap:6px;align-items:center;font-size:13px;white-space:nowrap"><input type="checkbox" data-phide="${p.id}"${p.hidden ? '' : ' checked'}${['overview', 'settings'].includes(p.id) ? ' disabled' : ''}> Show</label>${def[3] ? '<span class="pill">Manager</span>' : ''}</div>` }).join('')}</div>`;
-  if (sTab === 'widgets') body = `<p class="mu" style="margin-top:0;font-size:14px">Choose and order the widgets on your Overview. You can also drag them on the Overview with Customise layout.</p><div class="stack-list">${s.widgets.map((w, i) => { const def = WIDGETS.find(x => x[0] === w.id); return `<div><span style="display:flex;gap:2px"><button class="iconbtn" style="width:32px;height:32px" data-wmove="${i}" data-d="-1"${i === 0 ? ' disabled' : ''}>↑</button><button class="iconbtn" style="width:32px;height:32px" data-wmove="${i}" data-d="1"${i === s.widgets.length - 1 ? ' disabled' : ''}>↓</button></span><span style="flex:1">${esc(def[1])}</span><div class="seg"><button data-wsz="${w.id}" data-v="6" class="${w.size === 6 ? 'on' : ''}">Half</button><button data-wsz="${w.id}" data-v="12" class="${w.size !== 6 ? 'on' : ''}">Full</button></div><label style="display:flex;gap:6px;align-items:center;font-size:13px"><input type="checkbox" data-wshow="${w.id}"${w.hidden ? '' : ' checked'}> Show</label></div>` }).join('')}</div>`;
+  if (sTab === 'pages') body = `<p class="mu" style="margin-top:0;font-size:14px">Hold the dots and drag to reorder. Rename or hide pages too. This only changes your own log-in.</p><div class="stack-list" id="pList">${s.pages.map(p => { const def = PAGES.find(x => x[0] === p.id); return `<div data-sid="${p.id}">${HANDLE}<input class="inp" data-pname="${p.id}" value="${esc(p.name)}" placeholder="${esc(def[1])}" style="flex:1"><label class="chk"><input type="checkbox" data-phide="${p.id}"${p.hidden ? '' : ' checked'}${['overview', 'settings'].includes(p.id) ? ' disabled' : ''}> Show</label>${def[3] ? '<span class="pill">Manager</span>' : ''}</div>` }).join('')}</div>`;
+  if (sTab === 'widgets') body = `<p class="mu" style="margin-top:0;font-size:14px">Hold the dots and drag to reorder the widgets on your Overview. You can also drag them on the Overview itself with Customise layout.</p><div class="stack-list" id="wList">${s.widgets.map(w => { const def = WIDGETS.find(x => x[0] === w.id); return `<div data-sid="${w.id}">${HANDLE}<span style="flex:1">${esc(def[1])}</span><div class="seg"><button data-wsz="${w.id}" data-v="6" class="${w.size === 6 ? 'on' : ''}">Half</button><button data-wsz="${w.id}" data-v="12" class="${w.size !== 6 ? 'on' : ''}">Full</button></div><label class="chk"><input type="checkbox" data-wshow="${w.id}"${w.hidden ? '' : ' checked'}> Show</label></div>` }).join('')}</div>`;
+  if (sTab === 'world') { const nm = k => k === 'here' ? `Your location${HERE ? ' (' + esc(HERE.n) + ')' : ''}` : esc(k); const list = (key, hide, attr) => `<div class="stack-list" id="${key}List">${s[key].map(k => `<div data-sid="${k}">${HANDLE}<span style="flex:1">${nm(k)}</span><label class="chk"><input type="checkbox" ${attr}="${k}"${s[hide].includes(k) ? '' : ' checked'}> Show</label></div>`).join('')}</div>`;
+    body = `<div class="grid"><div class="s6"><h3 style="font-size:15px;margin-bottom:6px">Times</h3><p class="mu" style="margin-top:0;font-size:13.5px">Drag to set the order of the clocks.</p>${list('timeOrder', 'hideTime', 'data-tshow')}</div><div class="s6"><h3 style="font-size:15px;margin-bottom:6px">Weather</h3><p class="mu" style="margin-top:0;font-size:13.5px">Drag to set the order of the weather. Dubai is always available.</p>${list('wxOrder', 'hideWx', 'data-xshow')}</div></div>` }
   if (sTab === 'account') body = `<div class="form"><div class="field"><span class="lbl">Signed in as</span><div>${esc(S.inv?.email || '')}</div></div><div class="field"><span class="lbl">Role</span><div>${esc(S.inv?.role || '')}</div></div><div class="field full"><span class="lbl">Password</span><div><button class="btn sm" id="sPw">Email me a password reset link</button></div></div><div class="field full"><span class="lbl">Your location</span><div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><span>${esc(HERE ? HERE.n : 'Not detected')}</span><button class="btn sm" id="sLoc">Detect my location again</button></div></div></div>`;
   return `<div class="ph"><div><h1>${esc(pageName('settings'))}</h1><div class="sub">Saved to your log-in and applied on every device.</div></div></div><div class="pn"><div class="tabs">${tabs.map(([k, l]) => `<button data-stab="${k}" class="${k === sTab ? 'on' : ''}">${l}</button>`).join('')}</div>${body}</div>`;
 };
@@ -542,6 +594,10 @@ V.settings.mount = () => {
   on('#sPw', 'click', async () => { const { error } = await sb.auth.resetPasswordForEmail(S.inv.email, { redirectTo: location.origin + location.pathname }); toast(error ? error.message : 'Reset link sent to ' + S.inv.email) });
   on('#sLoc', 'click', () => { HERE = null; store('bi_here2', null); locate(true); toast('Detecting your location…') });
   $$('[data-pname]').forEach(i => i.addEventListener('change', () => { SET.pages.find(p => p.id === i.dataset.pname).name = i.value.trim(); saveSettings(); buildNav() }));
+  sortable($('#pList'), '[data-sid]', ids => { SET.pages.sort((a, b) => ids.indexOf(a.id) - ids.indexOf(b.id)); saveSettings(); buildNav() }, '.drag-h');
+  sortable($('#wList'), '[data-sid]', ids => { SET.widgets.sort((a, b) => ids.indexOf(a.id) - ids.indexOf(b.id)); saveSettings() }, '.drag-h');
+  sortable($('#timeOrderList'), '[data-sid]', ids => { SET.timeOrder = ids; saveSettings(); renderWorld() }, '.drag-h');
+  sortable($('#wxOrderList'), '[data-sid]', ids => { SET.wxOrder = ids; saveSettings(); renderWorld() }, '.drag-h');
 };
 
 // ================= nav and routing =================
@@ -565,8 +621,17 @@ function route() {
   if (isApp) { render(); window.scrollTo(0, 0) } else { cur = r; if (r === 'home') startHero(); if (r === 'login') prepLogin() }
   markNav();
 }
-function render() { const r = (location.hash || '').slice(1); if (!V[r] || !authed) return; cur = r; $('#view').innerHTML = V[r](); V[r].mount && V[r].mount(); if (r == 'market-clock') tickClock(); updateLive(); markNav() }
-let rT = 0; function rerender() { clearTimeout(rT); rT = setTimeout(() => { const a = document.activeElement; if (a && /INPUT|SELECT|TEXTAREA/.test(a.tagName) && $('#view').contains(a)) return; if (editing) return; render() }, 150) }
+let editPage = '';
+function pageLayout(r) {
+  if (['overview', 'settings', 'manage'].includes(r)) return;
+  const g = $('#view .grid'); if (!g) return;
+  const kids = [...g.children]; kids.forEach((c, i) => c.dataset.sid = 'k' + i);
+  const ord = SET.layouts[r]; if (ord) { ord.forEach(id => { const c = kids.find(k => k.dataset.sid === id); if (c) g.appendChild(c) }); kids.filter(k => !ord.includes(k.dataset.sid)).forEach(k => g.appendChild(k)) }
+  const ph = $('#view .ph'); if (ph) { const b = document.createElement('button'); b.className = 'btn sm'; b.id = 'editPage'; b.textContent = editPage === r ? 'Done' : 'Customise layout'; ph.appendChild(b) }
+  if (editPage === r) { g.classList.add('editing'); kids.forEach(k => k.insertAdjacentHTML('afterbegin', `<div class="wbar">${HANDLE}</div>`)); g.insertAdjacentHTML('beforebegin', '<div class="edit-banner">Hold the dots on any section and drag it to a new place. <button class="btn sm" id="resetPage">Reset this page</button></div>'); sortable(g, '[data-sid]', ids => { SET.layouts[r] = ids; saveSettings() }, '.drag-h') }
+}
+function render() { const r = (location.hash || '').slice(1); if (!V[r] || !authed) return; if (cur !== r) { editing = false; editPage = '' } cur = r; $('#view').innerHTML = V[r](); V[r].mount && V[r].mount(); pageLayout(r); if (r == 'market-clock') tickClock(); updateLive(); markNav() }
+let rT = 0; function rerender() { clearTimeout(rT); rT = setTimeout(() => { const a = document.activeElement; if (a && /INPUT|SELECT|TEXTAREA/.test(a.tagName) && $('#view').contains(a)) return; if (editing || editPage) return; render() }, 150) }
 addEventListener('hashchange', route);
 
 // ================= data =================
@@ -590,7 +655,7 @@ async function startData() {
     .on('postgres_changes', { event: '*', schema: 'public', table: 'sheet_writes' }, () => loadWrites())
     .on('postgres_changes', { event: '*', schema: 'public', table: 'requests' }, () => loadReqs().then(rerender))
     .subscribe());
-  qPoll = setInterval(() => { if (!document.hidden) loadQuotes() }, 60000);
+  qPoll = setInterval(() => { if (!document.hidden) loadQuotes() }, 15000);
 }
 
 // ================= auth =================
@@ -605,8 +670,8 @@ async function enter(session, silent) {
   SET = normalise(us?.settings || local || { ...SET, view: inv.role === 'Owner' ? 'manager' : 'investor' });
   if (inv.role !== 'Owner') SET.view = 'investor';
   store('bi_settings_last', SET); applyLook();
-  const hr = new Date().getHours(); $('#greetT').textContent = (hr < 12 ? 'Good morning, ' : hr < 18 ? 'Good afternoon, ' : 'Good evening, ') + inv.name.split(' ')[0]; $('#greetD').textContent = new Date().toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' });
-  $('#whoName').textContent = inv.name; $('#whoAv').textContent = inv.name.split(/\s+/).map(w => w[0]).slice(0, 2).join('').toUpperCase();
+  const hr = new Date().getHours(); $('#greetT').textContent = (hr < 12 ? 'Good morning, ' : hr < 18 ? 'Good afternoon, ' : 'Good evening, ') + inv.name.split(' ')[0]; const dn = new Date(); $('#calM').textContent = dn.toLocaleDateString('en-GB', { month: 'short' }); $('#calD').textContent = dn.getDate(); $('#greetD').textContent = dn.toLocaleDateString('en-GB', { weekday: 'long' }) + ' · ' + dn.toLocaleDateString('en-GB', { month: 'long', year: 'numeric' });
+  $('#whoName').textContent = inv.name; $('#whoRole').textContent = inv.role === 'Owner' ? 'Fund owner' : 'Investor';
   buildNav();
   await startData();
   const next = sessionStorage.getItem('bi_next'); sessionStorage.removeItem('bi_next');
@@ -635,13 +700,13 @@ document.addEventListener('click', async e => {
   if (t.dataset.mtab) { mTab = t.dataset.mtab; render() }
   if (t.dataset.stab) { sTab = t.dataset.stab; render() }
   if (t.dataset.tpl) { SET.template = t.dataset.tpl; SET.accent = ''; saveSettings(); render() }
-  if (t.dataset.pmove) { const i = +t.dataset.pmove, j = i + +t.dataset.d; [SET.pages[i], SET.pages[j]] = [SET.pages[j], SET.pages[i]]; saveSettings(); buildNav(); render() }
-  if (t.dataset.wmove) { const i = +t.dataset.wmove, j = i + +t.dataset.d; [SET.widgets[i], SET.widgets[j]] = [SET.widgets[j], SET.widgets[i]]; saveSettings(); render() }
   if (t.dataset.wsz) { SET.widgets.find(w => w.id === t.dataset.wsz).size = +t.dataset.v; saveSettings(); render() }
   if (t.dataset.wsize) { const w = SET.widgets.find(w => w.id === t.dataset.wsize); w.size = w.size === 6 ? 12 : 6; saveSettings(); render() }
   if (t.dataset.whide) { SET.widgets.find(w => w.id === t.dataset.whide).hidden = true; saveSettings(); render() }
   if (t.id === 'editLayout') { editing = !editing; render() }
   if (t.id === 'resetLayout') { SET.widgets = DEFAULTS().widgets; saveSettings(); render() }
+  if (t.id === 'editPage') { editPage = editPage === cur ? '' : cur; render() }
+  if (t.id === 'resetPage') { delete SET.layouts[cur]; saveSettings(); render() }
   if (t.id === 'obClear') { obStock = obType = 'All'; render() }
   if (t.dataset.dw) openDW(t.dataset.dw);
   if (t.dataset.fx) { fxSel = fixtures[+t.dataset.fx]; const ev = $('#bEvent'); render(); if (fxSel) { $('#bEvent').value = fxSel.name; if (fxSel.date) $('#bDate').value = fxSel.date } }
@@ -661,6 +726,8 @@ document.addEventListener('change', e => {
   if (e.target.id == 'obS') { obStock = e.target.value; render() } if (e.target.id == 'obT') { obType = e.target.value; render() }
   if (e.target.dataset.phide) { SET.pages.find(p => p.id === e.target.dataset.phide).hidden = !e.target.checked; saveSettings(); buildNav() }
   if (e.target.dataset.wshow) { SET.widgets.find(w => w.id === e.target.dataset.wshow).hidden = !e.target.checked; saveSettings() }
+  if (e.target.dataset.tshow || e.target.dataset.xshow) { const k = e.target.dataset.tshow ? 'hideTime' : 'hideWx', id = e.target.dataset.tshow || e.target.dataset.xshow; SET[k] = SET[k].filter(x => x !== id); if (!e.target.checked) SET[k].push(id); saveSettings(); renderWorld() }
+  if (e.target.dataset.chs) { SET.charts[e.target.dataset.chs] = e.target.value; saveSettings(); render() }
 });
 document.addEventListener('submit', async e => {
   const f = e.target; if (!f.dataset || !f.dataset.kind) return; e.preventDefault(); const btn = f.querySelector('button[type=submit]'); const seg = id => (f.querySelector('#' + id + ' .on') || {}).dataset?.v;

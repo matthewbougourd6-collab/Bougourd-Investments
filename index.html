@@ -25,10 +25,14 @@ try{const s=JSON.parse(localStorage.getItem('bi_look')||'null');if(s&&s.vars){fo
       <a href="#about" data-r="about">About</a>
       <a href="#contact" data-r="contact">Contact</a>
     </nav>
-    <button class="iconbtn" data-theme-toggle aria-label="Switch light or dark mode"></button>
+    <a class="mkt" data-market href="#home"></a>
+    <button class="tswitch" data-theme-toggle role="switch" aria-label="Dark mode"></button>
     <a class="btn pri" href="#login" id="pubLogin">Log in</a>
   </header>
-  <div class="pworld"><div class="world" data-world></div></div>
+  <div class="pworld wrow">
+    <div class="wgroup"><span class="glabel">Local time</span><div class="wlist" data-times></div></div>
+    <div class="wgroup wx"><span class="glabel">Weather</span><div class="wlist" data-weather></div></div>
+  </div>
 
   <div data-page="home">
     <div class="hero">
@@ -140,13 +144,17 @@ try{const s=JSON.parse(localStorage.getItem('bi_look')||'null');if(s&&s.vars){fo
   <div>
     <header class="top">
       <button class="iconbtn burger" id="burger" aria-label="Open menu"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
-      <div class="greet"><b id="greetT"></b><small id="greetD"></small></div>
-      <div class="world" data-world></div>
+      <div class="greet"><div class="cal"><span id="calM"></span><b id="calD"></b></div><div class="gtxt"><b id="greetT"></b><small id="greetD"></small></div></div>
       <div class="tools">
+        <a class="mkt" data-market href="#market-clock"></a>
         <div class="modesw" id="modeSw" hidden role="group" aria-label="View mode"><button data-mode="manager">Manager</button><button data-mode="investor">Investor</button></div>
-        <button class="iconbtn" data-theme-toggle aria-label="Switch light or dark mode"></button>
-        <div class="who"><span id="whoName"></span><div class="av" id="whoAv"></div></div>
+        <button class="tswitch" data-theme-toggle role="switch" aria-label="Dark mode"></button>
+        <div class="who"><b id="whoName"></b><small id="whoRole"></small></div>
         <button class="btn sm" id="logout">Log out</button>
+      </div>
+      <div class="wrow">
+        <div class="wgroup"><span class="glabel">Local time</span><div class="wlist" data-times></div></div>
+        <div class="wgroup wx"><span class="glabel">Weather</span><div class="wlist" data-weather></div></div>
       </div>
     </header>
     <main class="main" id="view" aria-live="polite"></main>
