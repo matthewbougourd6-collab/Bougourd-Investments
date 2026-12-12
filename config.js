@@ -1,6 +1,6 @@
-// Fill these in from Supabase: Project Settings → API.
-// The anon key is meant to be public; row-level security protects each investor's data.
+// Bougourd Investments: connection to Supabase.
+// The publishable key is meant to be public; row-level security protects each investor's data.
 window.BI_CONFIG = {
-  supabaseUrl: "",      // e.g. "https://abcdefghijklmnop.supabase.co"
-  supabaseAnonKey: ""   // the "anon public" key
+  supabaseUrl: "https://dzikkwmhbiiboeiwhrch.supabase.co",
+  supabaseAnonKey: "sb_publishable_cTkIrxprd7XPPgLIMJpdqg__cZ8bUWK"
 };
