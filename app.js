@@ -153,6 +153,7 @@ const saveRemote = debounce(async () => {
   await sb.from('user_settings').upsert({ user_id: S.inv.id, settings: SET, updated_at: new Date().toISOString() });
 }, 800);
 function saveSettings() {
+  ['timeOrder', 'wxOrder', 'hideTime', 'hideWx'].forEach(k => { if (Array.isArray(SET[k])) SET[k] = [...new Set(SET[k])] });
   store('bi_settings_last', SET);
   if (S.inv) store('bi_settings_' + S.inv.id, SET);
   applyLook(); saveRemote();
