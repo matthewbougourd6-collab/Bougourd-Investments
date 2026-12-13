@@ -112,7 +112,7 @@ const DEFAULTS = () => ({
   pages: PAGES.map(p => ({ id: p[0], name: '', hidden: false })),
   widgets: WIDGETS.map(w => ({ id: w[0], size: w[2], hidden: false })),
   timeOrder: ['here', 'Dubai', 'London', 'Guernsey', 'Bangkok', 'New York'], wxOrder: ['here', 'Dubai', 'London', 'Guernsey', 'Bangkok', 'New York'],
-  hideTime: ['Guernsey'], hideWx: [], v: 3, charts: {}, layouts: {}, groupOrder: ['times', 'weather'],
+  hideTime: ['Guernsey'], hideWx: [], v: 3, charts: {}, layouts: {}, groupOrder: ['times', 'weather'], custom: [],
 });
 let SET = DEFAULTS();
 
@@ -123,7 +123,8 @@ function normalise(s) {
   s.pages = s.pages.filter(p => PAGE_IDS.includes(p.id));
   const wids = new Set(s.widgets.map(w => w.id)); WIDGETS.forEach(w => { if (!wids.has(w[0])) s.widgets.push({ id: w[0], size: w[2], hidden: false }) });
   s.widgets = s.widgets.filter(w => WIDGETS.some(x => x[0] === w.id));
-  ['timeOrder', 'wxOrder'].forEach(k => { const all = d[k]; s[k] = [...new Set(s[k])].filter(x => all.includes(x)).concat(all.filter(x => !s[k].includes(x))) });
+  s.custom = (s.custom || []).filter(c => c && c.n && c.tz);
+  ['timeOrder', 'wxOrder'].forEach(k => { const all = d[k].concat(s.custom.map(c => c.n)); s[k] = [...new Set(s[k])].filter(x => all.includes(x)).concat(all.filter(x => !s[k].includes(x))) });
   return s;
 }
 function fontLink(list) {
@@ -166,13 +167,20 @@ applyLook();
 const PLACES = [
   { n: 'Dubai', tz: 'Asia/Dubai', lat: 25.2048, lon: 55.2708, bbc: '292223' },
   { n: 'London', tz: 'Europe/London', lat: 51.5072, lon: -0.1276, bbc: '2643743' },
-  { n: 'Guernsey', tz: 'Europe/Guernsey', lat: 49.4598, lon: -2.5353, bbc: '' },
+  { n: 'Guernsey', tz: 'Europe/Guernsey', lat: 49.4598, lon: -2.5353, bbc: '3042287' },
   { n: 'Bangkok', tz: 'Asia/Bangkok', lat: 13.7563, lon: 100.5018, bbc: '1609350' },
   { n: 'New York', tz: 'America/New_York', lat: 40.7128, lon: -74.006, bbc: '5128581' },
 ];
 let HERE = store('bi_here2'); // {n, tz, lat, lon, bbc, at}
+if (HERE && HERE.v !== 2 && HERE.n) geoId(HERE.n, HERE.lat, HERE.lon).then(id => { if (id) { HERE.bbc = id; HERE.v = 2; store('bi_here2', HERE); renderWorld() } });
 const WX = {}; // name -> {t, c, day}
-const bbcUrl = p => p.bbc ? 'https://www.bbc.com/weather/' + p.bbc : 'https://www.bbc.co.uk/weather';
+const ALL = () => PLACES.concat((SET && SET.custom) || []);
+const bbcUrl = p => p.bbc ? 'https://www.bbc.com/weather/' + p.bbc : 'https://www.bbc.com/weather/search?s=' + encodeURIComponent(p.n);
+// BBC Weather pages use GeoNames place ids. Find the nearest named place to a point.
+async function geoId(name, lat, lon) {
+  try { const r = await fetch('https://geocoding-api.open-meteo.com/v1/search?count=10&language=en&name=' + encodeURIComponent(name)); const g = (await r.json()).results || [];
+    if (!g.length) return ''; const d = x => isFinite(lat) ? Math.hypot(x.latitude - lat, x.longitude - lon) : 0; g.sort((a, b) => d(a) - d(b)); return isFinite(lat) && d(g[0]) > 1 ? '' : String(g[0].id) } catch (e) { return '' }
+}
 const WMO = c => c == 0 ? 'Clear' : c <= 2 ? 'Partly cloudy' : c == 3 ? 'Overcast' : c < 50 ? 'Fog' : c < 58 ? 'Drizzle' : c < 68 ? 'Rain' : c < 78 ? 'Snow' : c < 83 ? 'Showers' : c < 87 ? 'Snow showers' : 'Thunderstorm';
 const WXI = (c, night, s = 24) => {
   const sun = night ? '<path d="M15.5 4.5a7 7 0 1 0 4 12.6A8 8 0 0 1 15.5 4.5z" fill="#e8dcb8"/>' : '<circle cx="12" cy="10" r="4.6" fill="#f4c95d"/><g stroke="#f4c95d" stroke-width="1.6" stroke-linecap="round"><path d="M12 1.8v2M12 16.2v2M3.8 10h2M18.2 10h2M6.2 4.2l1.4 1.4M16.4 14.4l1.4 1.4M6.2 15.8l1.4-1.4M16.4 5.6l1.4-1.4"/></g>';
@@ -190,8 +198,8 @@ const WXI = (c, night, s = 24) => {
 };
 const same = (a, b) => String(a || '').trim().toLowerCase() === String(b || '').trim().toLowerCase();
 const placesList = () => {
-  const list = PLACES.map(p => ({ ...p }));
-  if (HERE) { const m = PLACES.find(p => same(p.n, HERE.n)); if (m) HERE.n = m.n }
+  const list = ALL().map(p => ({ ...p }));
+  if (HERE) { const m = ALL().find(p => same(p.n, HERE.n)); if (m) HERE.n = m.n }
   if (HERE && !list.some(p => p.n === HERE.n || (Math.abs(p.lat - HERE.lat) < .3 && Math.abs(p.lon - HERE.lon) < .3))) list.unshift({ ...HERE, here: true });
   else if (HERE) list.forEach(p => { if (p.n === HERE.n || (Math.abs(p.lat - HERE.lat) < .3 && Math.abs(p.lon - HERE.lon) < .3)) p.here = true });
   return list;
@@ -225,7 +233,8 @@ async function locate(ask) {
       const cityGeo = (j.localityInfo?.administrative || []).find(x => x.name === j.city && x.geonameId);
       bbc = String((cityGeo || geo || {}).geonameId || '');
     } catch (e) { }
-    HERE = { n, tz: Intl.DateTimeFormat().resolvedOptions().timeZone, lat, lon, bbc, at: Date.now() }; store('bi_here2', HERE); loadWeather();
+    bbc = (await geoId(n, lat, lon)) || bbc;
+    HERE = { n, tz: Intl.DateTimeFormat().resolvedOptions().timeZone, lat, lon, bbc, at: Date.now(), v: 2 }; store('bi_here2', HERE); loadWeather();
   }, fallback, { timeout: 8000, maximumAge: 3600e3 });
 }
 
@@ -240,12 +249,12 @@ const dur = ms => { let t = Math.max(0, Math.floor(ms / 1000)); const d = Math.f
 const tfmt = (t, tz, o = {}) => new Intl.DateTimeFormat('en-GB', Object.assign({ timeZone: tz, hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }, o)).format(new Date(t));
 
 const orderedPlaces = key => { const list = placesList(); const here = list.find(p => p.here); const ord = SET[key] || []; const hidden = SET[key === 'timeOrder' ? 'hideTime' : 'hideWx'] || [];
-  const byKey = k => k === 'here' ? (here && !PLACES.some(p => p.n === here.n) ? here : null) : list.find(p => p.n === k);
+  const byKey = k => k === 'here' ? (here && !ALL().some(p => p.n === here.n) ? here : null) : list.find(p => p.n === k);
   const seen = new Set();
-  return [...new Set(ord)].map(byKey).filter(Boolean).filter(p => { const n = p.n.trim().toLowerCase(); if (seen.has(n)) return false; seen.add(n); return true }).filter(p => !hidden.includes(PLACES.some(x => x.n === p.n) ? p.n : 'here')) };
-const hereSeparate = () => placesList().some(p => p.here && !PLACES.some(x => x.n === p.n));
-const hereCity = () => (placesList().find(p => p.here && PLACES.some(x => x.n === p.n)) || {}).n;
-const placeKey = p => PLACES.some(x => x.n === p.n) ? p.n : 'here';
+  return [...new Set(ord)].map(byKey).filter(Boolean).filter(p => { const n = p.n.trim().toLowerCase(); if (seen.has(n)) return false; seen.add(n); return true }).filter(p => !hidden.includes(ALL().some(x => x.n === p.n) ? p.n : 'here')) };
+const hereSeparate = () => placesList().some(p => p.here && !ALL().some(x => x.n === p.n));
+const hereCity = () => (placesList().find(p => p.here && ALL().some(x => x.n === p.n)) || {}).n;
+const placeKey = p => ALL().some(x => x.n === p.n) ? p.n : 'here';
 function renderWorld() {
   if (document.body.classList.contains('is-sorting')) return;
   const now = Date.now(), mk = market(now);
@@ -604,8 +613,9 @@ V.settings = () => {
     <div class="s4"><div class="lbl" style="margin-bottom:8px">Preview</div><div class="preview"><div class="lbl">Total holdings</div><div class="big" style="margin:6px 0">${bigUsd(mainTotals().total + otherFunds() || 41250.55)}</div><div class="up" style="font-size:13px">+$312.40 (+0.76%) today</div><div class="pn" style="margin-top:14px"><h3>Holdings</h3><div class="brow"><span>Apple</span><div><div class="bar" style="width:70%"></div></div><span class="num">31%</span></div><div class="brow"><span>QQQ</span><div><div class="bar" style="width:52%"></div></div><span class="num">23%</span></div></div><div style="display:flex;gap:8px;margin-top:14px"><span class="btn pri sm">Primary</span><span class="btn sm">Secondary</span></div></div></div></div>`;
   if (sTab === 'pages') body = `<p class="mu" style="margin-top:0;font-size:14px">Hold the dots and drag to reorder. Rename or hide pages too. This only changes your own log-in.</p><div class="stack-list" id="pList">${s.pages.map(p => { const def = PAGES.find(x => x[0] === p.id); return `<div data-sid="${p.id}">${HANDLE}<input class="inp" data-pname="${p.id}" value="${esc(p.name)}" placeholder="${esc(def[1])}" style="flex:1"><label class="chk"><input type="checkbox" data-phide="${p.id}"${p.hidden ? '' : ' checked'}${['overview', 'settings'].includes(p.id) ? ' disabled' : ''}> Show</label>${def[3] ? '<span class="pill">Manager</span>' : ''}</div>` }).join('')}</div>`;
   if (sTab === 'widgets') body = `<p class="mu" style="margin-top:0;font-size:14px">Hold the dots and drag to reorder the widgets on your Overview. You can also drag them on the Overview itself with Customise layout.</p><div class="stack-list" id="wList">${s.widgets.map(w => { const def = WIDGETS.find(x => x[0] === w.id); return `<div data-sid="${w.id}">${HANDLE}<span style="flex:1">${esc(def[1])}</span><div class="seg"><button data-wsz="${w.id}" data-v="6" class="${w.size === 6 ? 'on' : ''}">Half</button><button data-wsz="${w.id}" data-v="12" class="${w.size !== 6 ? 'on' : ''}">Full</button></div><label class="chk"><input type="checkbox" data-wshow="${w.id}"${w.hidden ? '' : ' checked'}> Show</label></div>` }).join('')}</div>`;
-  if (sTab === 'world') { const hc = hereCity(); const nm = k => k === 'here' ? `Your location${HERE ? ' (' + esc(HERE.n) + ')' : ''}` : esc(k) + (k === hc ? ' <span class="pill">Your location</span>' : ''); const list = (key, hide, attr) => `<div class="stack-list" id="${key}List">${s[key].filter(k => k !== 'here' || hereSeparate()).map(k => `<div data-sid="${k}">${HANDLE}<span style="flex:1">${nm(k)}</span><label class="chk"><input type="checkbox" ${attr}="${k}"${s[hide].includes(k) ? '' : ' checked'}> Show</label></div>`).join('')}</div>`;
-    body = `<div class="grid"><div class="s6"><h3 style="font-size:15px;margin-bottom:6px">Times</h3><p class="mu" style="margin-top:0;font-size:13.5px">Drag to set the order of the clocks.</p>${list('timeOrder', 'hideTime', 'data-tshow')}</div><div class="s6"><h3 style="font-size:15px;margin-bottom:6px">Weather</h3><p class="mu" style="margin-top:0;font-size:13.5px">Drag to set the order of the weather. Dubai is always available.</p>${list('wxOrder', 'hideWx', 'data-xshow')}</div></div>` }
+  if (sTab === 'world') { const hc = hereCity(); const isC = k => (s.custom || []).some(c => c.n === k); const nm = k => (k === 'here' ? `Your location${HERE ? ' (' + esc(HERE.n) + ')' : ''}` : esc(k) + (k === hc ? ' <span class="pill">Your location</span>' : '')) + (isC(k) ? ` <button class="linkbtn" data-delloc="${esc(k)}" title="Delete this location">Delete</button>` : ''); const list = (key, hide, attr) => `<div class="stack-list" id="${key}List">${s[key].filter(k => k !== 'here' || hereSeparate()).map(k => `<div data-sid="${k}">${HANDLE}<span style="flex:1">${nm(k)}</span><label class="chk"><input type="checkbox" ${attr}="${k}"${s[hide].includes(k) ? '' : ' checked'}> Show</label></div>`).join('')}</div>`;
+    body = `<div class="addloc"><span class="lbl">Add a location</span><div class="addloc-row"><input class="inp" id="locQ" placeholder="Search for a city, for example Paris or Singapore" autocomplete="off"><div class="pick-list" id="locRes" hidden></div></div><p class="mu" style="margin:6px 0 0;font-size:13px">New locations are added to both the times and the weather. Untick either one if you only want it in one place.</p></div>
+    <div class="grid"><div class="s6"><h3 style="font-size:15px;margin-bottom:6px">Times</h3><p class="mu" style="margin-top:0;font-size:13.5px">Drag to set the order of the clocks.</p>${list('timeOrder', 'hideTime', 'data-tshow')}</div><div class="s6"><h3 style="font-size:15px;margin-bottom:6px">Weather</h3><p class="mu" style="margin-top:0;font-size:13.5px">Drag to set the order of the weather. Dubai is always available.</p>${list('wxOrder', 'hideWx', 'data-xshow')}</div></div>` }
   if (sTab === 'account') body = `<div class="form"><div class="field"><span class="lbl">Signed in as</span><div>${esc(S.inv?.email || '')}</div></div><div class="field"><span class="lbl">Role</span><div>${esc(S.inv?.role || '')}</div></div><div class="field full"><span class="lbl">Password</span><div><button class="btn sm" id="sPw">Email me a password reset link</button></div></div><div class="field full"><span class="lbl">Your location</span><div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><span>${esc(HERE ? HERE.n : 'Not detected')}</span><button class="btn sm" id="sLoc">Detect my location again</button></div></div></div>`;
   return `<div class="ph"><div><h1>${esc(pageName('settings'))}</h1><div class="sub">Saved to your log-in and applied on every device.</div></div></div><div class="pn"><div class="tabs">${tabs.map(([k, l]) => `<button data-stab="${k}" class="${k === sTab ? 'on' : ''}">${l}</button>`).join('')}</div>${body}</div>`;
 };
@@ -624,6 +634,15 @@ V.settings.mount = () => {
   $$('[data-pname]').forEach(i => i.addEventListener('change', () => { SET.pages.find(p => p.id === i.dataset.pname).name = i.value.trim(); saveSettings(); buildNav() }));
   sortable($('#pList'), '[data-sid]', ids => { SET.pages.sort((a, b) => ids.indexOf(a.id) - ids.indexOf(b.id)); saveSettings(); buildNav() }, '.drag-h');
   sortable($('#wList'), '[data-sid]', ids => { SET.widgets.sort((a, b) => ids.indexOf(a.id) - ids.indexOf(b.id)); saveSettings() }, '.drag-h');
+  let LOCRES = [];
+  on('#locQ', 'input', debounce(async e => { const q = e.target.value.trim(), box = $('#locRes'); if (q.length < 2) { box.hidden = true; return }
+    try { const r = await fetch('https://geocoding-api.open-meteo.com/v1/search?count=6&language=en&name=' + encodeURIComponent(q)); LOCRES = (await r.json()).results || [] } catch (err) { LOCRES = [] }
+    box.hidden = false; box.innerHTML = LOCRES.length ? LOCRES.map((g, i) => `<button type="button" data-addloc="${i}"><b>${esc(g.name)}</b><span class="mu">${esc([g.admin1, g.country].filter(Boolean).join(', '))}</span></button>`).join('') : '<div class="mu" style="padding:10px 12px">No places found</div>' }, 300));
+  on('#locRes', 'click', e => { const b = e.target.closest('[data-addloc]'); if (!b) return; const g = LOCRES[+b.dataset.addloc]; if (!g) return;
+    let n = g.name; if (ALL().some(p => same(p.n, n))) n = `${g.name}, ${g.country_code || g.country || ''}`.trim();
+    if (ALL().some(p => same(p.n, n)) || n === 'here') { toast(`${g.name} is already on your list`); return }
+    SET.custom.push({ n, tz: g.timezone, lat: g.latitude, lon: g.longitude, bbc: String(g.id || ''), custom: true });
+    SET.timeOrder.push(n); SET.wxOrder.push(n); saveSettings(); loadWeather(); renderWorld(); render(); toast(`${n} added to your times and weather`) });
   sortable($('#timeOrderList'), '[data-sid]', ids => { SET.timeOrder = ids.concat(SET.timeOrder.filter(k => !ids.includes(k))); saveSettings(); renderWorld() }, '.drag-h');
   sortable($('#wxOrderList'), '[data-sid]', ids => { SET.wxOrder = ids.concat(SET.wxOrder.filter(k => !ids.includes(k))); saveSettings(); renderWorld() }, '.drag-h');
 };
@@ -717,6 +736,7 @@ async function logout() { authed = false; stopData(); if (sb) await sb.auth.sign
 
 // ================= events =================
 document.addEventListener('click', async e => {
+  const dl = e.target.closest('[data-delloc]'); if (dl) { e.preventDefault(); const k = dl.dataset.delloc; SET.custom = SET.custom.filter(c => c.n !== k); ['timeOrder', 'wxOrder', 'hideTime', 'hideWx'].forEach(x => SET[x] = SET[x].filter(y => y !== k)); saveSettings(); renderWorld(); render(); toast(`${k} deleted`); return }
   const hx = e.target.closest('[data-hide]'); if (hx) { e.preventDefault(); e.stopPropagation(); const k = hx.dataset.hk, id = hx.dataset.hide; if (!SET[k].includes(id)) SET[k].push(id); saveSettings(); renderWorld(); toast(`${id === 'here' ? 'Your location' : id} removed. Bring it back in Settings, Clocks and weather.`); if (cur === 'settings') render(); return }
   const t = e.target.closest('button,a'); if (!t) return;
   if (t.dataset.copy) { try { await navigator.clipboard.writeText(t.dataset.copy); toast('Email address copied') } catch (err) { toast(t.dataset.copy) } }

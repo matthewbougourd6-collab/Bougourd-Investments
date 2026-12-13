@@ -358,3 +358,13 @@ select.chs{background:var(--p1);border:1px solid var(--ln);border-radius:999px;p
 .chip-x:hover{color:var(--dn);border-color:var(--dn)}
 @media(hover:none){.chip-x{opacity:.75;transform:none}}
 .wlist{padding:5px 5px 2px;margin:-5px -5px -2px}
+
+/* ---- add a location ---- */
+.addloc{margin-bottom:20px;position:relative;max-width:560px}
+.addloc .lbl{display:block;margin-bottom:6px}
+.addloc .inp{width:100%}
+.addloc-row{position:relative}#locRes{z-index:20}
+#locRes button{display:flex;flex-direction:column;align-items:flex-start;gap:2px;width:100%;text-align:left}
+#locRes button span{font-size:12.5px}
+.linkbtn{border:0;background:none;color:var(--dn);font:inherit;font-size:12.5px;cursor:pointer;padding:0 0 0 8px}
+.linkbtn:hover{text-decoration:underline}
