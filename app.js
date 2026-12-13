@@ -123,7 +123,7 @@ function normalise(s) {
   s.pages = s.pages.filter(p => PAGE_IDS.includes(p.id));
   const wids = new Set(s.widgets.map(w => w.id)); WIDGETS.forEach(w => { if (!wids.has(w[0])) s.widgets.push({ id: w[0], size: w[2], hidden: false }) });
   s.widgets = s.widgets.filter(w => WIDGETS.some(x => x[0] === w.id));
-  ['timeOrder', 'wxOrder'].forEach(k => { const all = d[k]; s[k] = s[k].filter(x => all.includes(x)).concat(all.filter(x => !s[k].includes(x))) });
+  ['timeOrder', 'wxOrder'].forEach(k => { const all = d[k]; s[k] = [...new Set(s[k])].filter(x => all.includes(x)).concat(all.filter(x => !s[k].includes(x))) });
   return s;
 }
 function fontLink(list) {
@@ -187,8 +187,10 @@ const WXI = (c, night, s = 24) => {
   else g = cl(0, -2, 1, '#9aa2a7') + '<path d="M13 15l-3 5h3l-2 4 5-6h-3l2-3z" fill="#f4c95d"/>';
   return `<svg width="${s}" height="${s}" viewBox="0 0 24 24" aria-hidden="true">${g}</svg>`;
 };
+const same = (a, b) => String(a || '').trim().toLowerCase() === String(b || '').trim().toLowerCase();
 const placesList = () => {
   const list = PLACES.map(p => ({ ...p }));
+  if (HERE) { const m = PLACES.find(p => same(p.n, HERE.n)); if (m) HERE.n = m.n }
   if (HERE && !list.some(p => p.n === HERE.n || (Math.abs(p.lat - HERE.lat) < .3 && Math.abs(p.lon - HERE.lon) < .3))) list.unshift({ ...HERE, here: true });
   else if (HERE) list.forEach(p => { if (p.n === HERE.n || (Math.abs(p.lat - HERE.lat) < .3 && Math.abs(p.lon - HERE.lon) < .3)) p.here = true });
   return list;
@@ -238,7 +240,10 @@ const tfmt = (t, tz, o = {}) => new Intl.DateTimeFormat('en-GB', Object.assign({
 
 const orderedPlaces = key => { const list = placesList(); const here = list.find(p => p.here); const ord = SET[key] || []; const hidden = SET[key === 'timeOrder' ? 'hideTime' : 'hideWx'] || [];
   const byKey = k => k === 'here' ? (here && !PLACES.some(p => p.n === here.n) ? here : null) : list.find(p => p.n === k);
-  return ord.map(byKey).filter(Boolean).filter(p => !hidden.includes(PLACES.some(x => x.n === p.n) ? p.n : 'here')) };
+  const seen = new Set();
+  return [...new Set(ord)].map(byKey).filter(Boolean).filter(p => { const n = p.n.trim().toLowerCase(); if (seen.has(n)) return false; seen.add(n); return true }).filter(p => !hidden.includes(PLACES.some(x => x.n === p.n) ? p.n : 'here')) };
+const hereSeparate = () => placesList().some(p => p.here && !PLACES.some(x => x.n === p.n));
+const hereCity = () => (placesList().find(p => p.here && PLACES.some(x => x.n === p.n)) || {}).n;
 const placeKey = p => PLACES.some(x => x.n === p.n) ? p.n : 'here';
 function renderWorld() {
   if (document.body.classList.contains('is-sorting')) return;
@@ -598,7 +603,7 @@ V.settings = () => {
     <div class="s4"><div class="lbl" style="margin-bottom:8px">Preview</div><div class="preview"><div class="lbl">Total holdings</div><div class="big" style="margin:6px 0">${bigUsd(mainTotals().total + otherFunds() || 41250.55)}</div><div class="up" style="font-size:13px">+$312.40 (+0.76%) today</div><div class="pn" style="margin-top:14px"><h3>Holdings</h3><div class="brow"><span>Apple</span><div><div class="bar" style="width:70%"></div></div><span class="num">31%</span></div><div class="brow"><span>QQQ</span><div><div class="bar" style="width:52%"></div></div><span class="num">23%</span></div></div><div style="display:flex;gap:8px;margin-top:14px"><span class="btn pri sm">Primary</span><span class="btn sm">Secondary</span></div></div></div></div>`;
   if (sTab === 'pages') body = `<p class="mu" style="margin-top:0;font-size:14px">Hold the dots and drag to reorder. Rename or hide pages too. This only changes your own log-in.</p><div class="stack-list" id="pList">${s.pages.map(p => { const def = PAGES.find(x => x[0] === p.id); return `<div data-sid="${p.id}">${HANDLE}<input class="inp" data-pname="${p.id}" value="${esc(p.name)}" placeholder="${esc(def[1])}" style="flex:1"><label class="chk"><input type="checkbox" data-phide="${p.id}"${p.hidden ? '' : ' checked'}${['overview', 'settings'].includes(p.id) ? ' disabled' : ''}> Show</label>${def[3] ? '<span class="pill">Manager</span>' : ''}</div>` }).join('')}</div>`;
   if (sTab === 'widgets') body = `<p class="mu" style="margin-top:0;font-size:14px">Hold the dots and drag to reorder the widgets on your Overview. You can also drag them on the Overview itself with Customise layout.</p><div class="stack-list" id="wList">${s.widgets.map(w => { const def = WIDGETS.find(x => x[0] === w.id); return `<div data-sid="${w.id}">${HANDLE}<span style="flex:1">${esc(def[1])}</span><div class="seg"><button data-wsz="${w.id}" data-v="6" class="${w.size === 6 ? 'on' : ''}">Half</button><button data-wsz="${w.id}" data-v="12" class="${w.size !== 6 ? 'on' : ''}">Full</button></div><label class="chk"><input type="checkbox" data-wshow="${w.id}"${w.hidden ? '' : ' checked'}> Show</label></div>` }).join('')}</div>`;
-  if (sTab === 'world') { const nm = k => k === 'here' ? `Your location${HERE ? ' (' + esc(HERE.n) + ')' : ''}` : esc(k); const list = (key, hide, attr) => `<div class="stack-list" id="${key}List">${s[key].map(k => `<div data-sid="${k}">${HANDLE}<span style="flex:1">${nm(k)}</span><label class="chk"><input type="checkbox" ${attr}="${k}"${s[hide].includes(k) ? '' : ' checked'}> Show</label></div>`).join('')}</div>`;
+  if (sTab === 'world') { const hc = hereCity(); const nm = k => k === 'here' ? `Your location${HERE ? ' (' + esc(HERE.n) + ')' : ''}` : esc(k) + (k === hc ? ' <span class="pill">Your location</span>' : ''); const list = (key, hide, attr) => `<div class="stack-list" id="${key}List">${s[key].filter(k => k !== 'here' || hereSeparate()).map(k => `<div data-sid="${k}">${HANDLE}<span style="flex:1">${nm(k)}</span><label class="chk"><input type="checkbox" ${attr}="${k}"${s[hide].includes(k) ? '' : ' checked'}> Show</label></div>`).join('')}</div>`;
     body = `<div class="grid"><div class="s6"><h3 style="font-size:15px;margin-bottom:6px">Times</h3><p class="mu" style="margin-top:0;font-size:13.5px">Drag to set the order of the clocks.</p>${list('timeOrder', 'hideTime', 'data-tshow')}</div><div class="s6"><h3 style="font-size:15px;margin-bottom:6px">Weather</h3><p class="mu" style="margin-top:0;font-size:13.5px">Drag to set the order of the weather. Dubai is always available.</p>${list('wxOrder', 'hideWx', 'data-xshow')}</div></div>` }
   if (sTab === 'account') body = `<div class="form"><div class="field"><span class="lbl">Signed in as</span><div>${esc(S.inv?.email || '')}</div></div><div class="field"><span class="lbl">Role</span><div>${esc(S.inv?.role || '')}</div></div><div class="field full"><span class="lbl">Password</span><div><button class="btn sm" id="sPw">Email me a password reset link</button></div></div><div class="field full"><span class="lbl">Your location</span><div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><span>${esc(HERE ? HERE.n : 'Not detected')}</span><button class="btn sm" id="sLoc">Detect my location again</button></div></div></div>`;
   return `<div class="ph"><div><h1>${esc(pageName('settings'))}</h1><div class="sub">Saved to your log-in and applied on every device.</div></div></div><div class="pn"><div class="tabs">${tabs.map(([k, l]) => `<button data-stab="${k}" class="${k === sTab ? 'on' : ''}">${l}</button>`).join('')}</div>${body}</div>`;
@@ -618,8 +623,8 @@ V.settings.mount = () => {
   $$('[data-pname]').forEach(i => i.addEventListener('change', () => { SET.pages.find(p => p.id === i.dataset.pname).name = i.value.trim(); saveSettings(); buildNav() }));
   sortable($('#pList'), '[data-sid]', ids => { SET.pages.sort((a, b) => ids.indexOf(a.id) - ids.indexOf(b.id)); saveSettings(); buildNav() }, '.drag-h');
   sortable($('#wList'), '[data-sid]', ids => { SET.widgets.sort((a, b) => ids.indexOf(a.id) - ids.indexOf(b.id)); saveSettings() }, '.drag-h');
-  sortable($('#timeOrderList'), '[data-sid]', ids => { SET.timeOrder = ids; saveSettings(); renderWorld() }, '.drag-h');
-  sortable($('#wxOrderList'), '[data-sid]', ids => { SET.wxOrder = ids; saveSettings(); renderWorld() }, '.drag-h');
+  sortable($('#timeOrderList'), '[data-sid]', ids => { SET.timeOrder = ids.concat(SET.timeOrder.filter(k => !ids.includes(k))); saveSettings(); renderWorld() }, '.drag-h');
+  sortable($('#wxOrderList'), '[data-sid]', ids => { SET.wxOrder = ids.concat(SET.wxOrder.filter(k => !ids.includes(k))); saveSettings(); renderWorld() }, '.drag-h');
 };
 
 // ================= nav and routing =================
