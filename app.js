@@ -112,12 +112,13 @@ const DEFAULTS = () => ({
   pages: PAGES.map(p => ({ id: p[0], name: '', hidden: false })),
   widgets: WIDGETS.map(w => ({ id: w[0], size: w[2], hidden: false })),
   timeOrder: ['here', 'Dubai', 'London', 'Guernsey', 'Bangkok', 'New York'], wxOrder: ['here', 'Dubai', 'London', 'Guernsey', 'Bangkok', 'New York'],
-  hideTime: [], hideWx: [], charts: {}, layouts: {}, groupOrder: ['times', 'weather'],
+  hideTime: ['Guernsey'], hideWx: [], v: 3, charts: {}, layouts: {}, groupOrder: ['times', 'weather'],
 });
 let SET = DEFAULTS();
 
 function normalise(s) {
-  const d = DEFAULTS(); s = Object.assign(d, s || {});
+  const d = DEFAULTS(); const old = s && !(s.v >= 3); s = Object.assign(d, s || {});
+  if (old) { s.hideTime = [...new Set([...(s.hideTime || []), 'Guernsey'])]; s.v = 3 }
   const pids = new Set(s.pages.map(p => p.id)); PAGES.forEach(p => { if (!pids.has(p[0])) s.pages.push({ id: p[0], name: '', hidden: false }) });
   s.pages = s.pages.filter(p => PAGE_IDS.includes(p.id));
   const wids = new Set(s.widgets.map(w => w.id)); WIDGETS.forEach(w => { if (!wids.has(w[0])) s.widgets.push({ id: w[0], size: w[2], hidden: false }) });
@@ -242,9 +243,9 @@ const placeKey = p => PLACES.some(x => x.n === p.n) ? p.n : 'here';
 function renderWorld() {
   if (document.body.classList.contains('is-sorting')) return;
   const now = Date.now(), mk = market(now);
-  const times = orderedPlaces('timeOrder').map(p => `<div class="tc${p.here ? ' here' : ''}" data-sid="${placeKey(p)}" title="${esc(p.n)} local time"><small>${p.here ? '<i class="pin"></i>' : ''}${esc(p.n)}</small><b>${tfmt(now, p.tz)}</b></div>`).join('');
+  const times = orderedPlaces('timeOrder').map(p => `<div class="tc${p.here ? ' here' : ''}" data-sid="${placeKey(p)}" title="${esc(p.n)} local time">${(k => `<button class="chip-x" data-hide="${k}" data-hk="hideTime" aria-label="Remove ${esc(p.n)}" title="Remove">×</button>`)(placeKey(p))}<small>${p.here ? '<i class="pin"></i>' : ''}${esc(p.n)}</small><b>${tfmt(now, p.tz)}</b></div>`).join('');
   const wx = orderedPlaces('wxOrder').map(p => { const w = WX[p.n]; const night = w ? !w.day : (() => { const h = parts(now, p.tz).h; return h < 6 || h >= 18 })();
-    return `<a class="wxc${p.here ? ' here' : ''}" data-sid="${placeKey(p)}" draggable="false" href="${esc(bbcUrl(p))}" target="_blank" rel="noopener" title="${esc(p.n)}${w ? ' · ' + WMO(w.c) : ''} · BBC forecast">${WXI(w ? w.c : -1, night, 22)}<span><b>${w && isFinite(w.t) ? Math.round(w.t) + '°' : '–°'}</b><small>${esc(p.n)}</small></span></a>` }).join('');
+    return `<a class="wxc${p.here ? ' here' : ''}" data-sid="${placeKey(p)}" draggable="false" href="${esc(bbcUrl(p))}" target="_blank" rel="noopener" title="${esc(p.n)}${w ? ' · ' + WMO(w.c) : ''} · BBC forecast">${(k => `<button class="chip-x" data-hide="${k}" data-hk="hideWx" aria-label="Remove ${esc(p.n)}" title="Remove">×</button>`)(placeKey(p))}${WXI(w ? w.c : -1, night, 22)}<span><b>${w && isFinite(w.t) ? Math.round(w.t) + '°' : '–°'}</b><small>${esc(p.n)}</small></span></a>` }).join('');
   $$('.wrow').forEach(r => { const g = SET.groupOrder || ['times', 'weather']; g.forEach(k => { const el = r.querySelector(`[data-sid="${k}"]`); if (el) r.appendChild(el) }) });
   $$('[data-times]').forEach(e => e.innerHTML = times);
   $$('[data-weather]').forEach(e => e.innerHTML = wx);
@@ -710,6 +711,7 @@ async function logout() { authed = false; stopData(); if (sb) await sb.auth.sign
 
 // ================= events =================
 document.addEventListener('click', async e => {
+  const hx = e.target.closest('[data-hide]'); if (hx) { e.preventDefault(); e.stopPropagation(); const k = hx.dataset.hk, id = hx.dataset.hide; if (!SET[k].includes(id)) SET[k].push(id); saveSettings(); renderWorld(); toast(`${id === 'here' ? 'Your location' : id} removed. Bring it back in Settings, Clocks and weather.`); if (cur === 'settings') render(); return }
   const t = e.target.closest('button,a'); if (!t) return;
   if (t.dataset.copy) { try { await navigator.clipboard.writeText(t.dataset.copy); toast('Email address copied') } catch (err) { toast(t.dataset.copy) } }
   if (t.hasAttribute('data-theme-toggle')) { SET.mode = SET.mode === 'light' ? 'dark' : 'light'; saveSettings(); if (cur && V[cur]) render(); if (cur === 'home') startHero() }
