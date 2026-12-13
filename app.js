@@ -370,7 +370,23 @@ function updateLive() { const t = mainTotals().total; if (!isFinite(t) || !t) re
 
 // ================= views =================
 const V = {};
-const tapeHTML = () => { const items = Object.entries(quotes()).filter(([, v]) => isFinite(v.p)); if (!items.length) return ''; const one = items.map(([n, v]) => `<div class="tk"><b>${esc(n)}</b><span>${usd(v.p)}</span><span class="${cls(v.cp)}">${pc(v.cp)}</span></div>`).join(''); return `<div class="tape" style="border:1px solid var(--ln);border-radius:14px;margin-bottom:20px"><div>${one}</div><div aria-hidden="true">${one}</div></div>` };
+// TradingView symbol for a Yahoo ticker.
+const TV_MAP = { '^GSPC': 'SP:SPX', '^IXIC': 'NASDAQ:IXIC', '^NDX': 'NASDAQ:NDX', '^DJI': 'DJ:DJI', '^VIX': 'CBOE:VIX', '^FTSE': 'FTSE:UKX', 'QQQ': 'NASDAQ:QQQ', 'SPY': 'AMEX:SPY' };
+const tvSym = t => { t = String(t || '').trim().toUpperCase(); if (!t) return ''; if (TV_MAP[t]) return TV_MAP[t];
+  const cr = t.match(/^([A-Z0-9]+)-(USD|USDT|GBP|EUR)$/); if (cr) return 'COINBASE:' + cr[1] + cr[2];
+  const fx = t.match(/^([A-Z]{6})=X$/); if (fx) return 'FX:' + fx[1];
+  const sfx = { '.L': 'LSE', '.DE': 'XETR', '.PA': 'EURONEXT', '.AS': 'EURONEXT', '.TO': 'TSX', '.HK': 'HKEX', '.T': 'TSE', '.AX': 'ASX' }; for (const k in sfx) if (t.endsWith(k)) return sfx[k] + ':' + t.slice(0, -k.length).replace(/^0+(?=\d)/, '');
+  return t.replace(/^\^/, '') };
+const tvUrl = t => { const s = tvSym(t); return s ? 'https://www.tradingview.com/chart/?symbol=' + encodeURIComponent(s) : '' };
+const tapeHTML = () => {
+  const q = quotes(), items = Object.entries(q).filter(([, v]) => isFinite(v.p)); if (!items.length) return '';
+  const m = mainTotals(), hm = {}; m.h.forEach(x => hm[x.n] = x);
+  const ap = pct(dashVal('All-Time Return'));
+  const port = `<a class="tk tk-port" href="#holdings" title="Your investment portfolio"><b>Portfolio</b><span>${usd(m.total)}</span><span class="${cls(m.day)}">${pc(m.dayPct)} ${m.live ? 'today' : 'last session'}</span>${isFinite(ap) ? `<span class="${cls(ap)}">${pc(ap)} all time</span>` : ''}</a>`;
+  const one = port + items.map(([n, v]) => { const h = hm[n], u = tvUrl(v.tk); const ret = h && h.cost > 0 ? h.pl / h.cost : NaN;
+    const mine = h && isFinite(h.val) ? `<span class="tk-mine">${usd(h.val, 0)}${isFinite(ret) ? ` <i class="${cls(ret)}">${pc(ret)}</i>` : ''}</span>` : '';
+    return `<${u ? `a href="${u}" target="_blank" rel="noopener" title="Open ${esc(n)} in TradingView"` : 'div'} class="tk"><b>${esc(n)}</b><span>${usd(v.p)}</span><span class="${cls(v.cp)}">${pc(v.cp)}</span>${mine}</${u ? 'a' : 'div'}>` }).join('');
+  return `<div class="tape" style="border:1px solid var(--ln);border-radius:14px;margin-bottom:20px"><div>${one}</div><div aria-hidden="true">${one}</div></div>` };
 const errBox = keys => { const k = keys.find(k => S.err[k]); return k ? `<div class="warn">${esc(S.err[k].msg)}</div>` : '' };
 const loading = k => S.main[k] === undefined;
 let range = 'ALL';
@@ -652,10 +668,13 @@ function buildNav() {
   const owner = S.inv && S.inv.role === 'Owner';
   $('#nav').innerHTML = SET.pages.filter(p => !p.hidden).filter(p => { const d = PAGES.find(x => x[0] === p.id); return d && (!d[3] || (owner && SET.view === 'manager')) }).map(p => { const d = PAGES.find(x => x[0] === p.id); return `<a class="navl" href="#${p.id}" title="${esc(pageName(p.id))}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="${d[2]}"/></svg><span>${esc(pageName(p.id))}</span></a>` }).join('');
   $('#modeSw').hidden = !owner;
+  // Phone tab bar: the first four pages in your menu order, plus the full menu.
+  const vis = $$('#nav .navl').slice(0, 4);
+  $('#tabbar').innerHTML = vis.map(a => `<a class="tab" href="${a.getAttribute('href')}">${a.querySelector('svg').outerHTML}<span>${esc(a.textContent.trim())}</span></a>`).join('') + `<button class="tab" id="tabMore" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M4 6h16M4 12h16M4 18h16"/></svg><span>Menu</span></button>`;
   $$('#modeSw button').forEach(b => b.classList.toggle('on', b.dataset.mode === SET.view));
   markNav();
 }
-function markNav() { const r = (location.hash || '').slice(1); $$('.navl').forEach(a => a.classList.toggle('on', a.getAttribute('href') === '#' + r)) }
+function markNav() { const r = (location.hash || '').slice(1); $$('.navl,.tab').forEach(a => a.classList.toggle('on', a.getAttribute('href') === '#' + r)) }
 const PUB = ['home', 'about', 'contact', 'login', 'reset'];
 function route() {
   let r = (location.hash || '#home').slice(1); if (!PUB.includes(r) && !V[r]) r = authed ? (SET.start || 'overview') : 'home';
@@ -736,6 +755,7 @@ async function logout() { authed = false; stopData(); if (sb) await sb.auth.sign
 
 // ================= events =================
 document.addEventListener('click', async e => {
+  if ($('#app').classList.contains('drawer') && !e.target.closest('.side,#burger,#tabMore')) { $('#app').classList.remove('drawer'); if (!e.target.closest('a,button')) return }
   const dl = e.target.closest('[data-delloc]'); if (dl) { e.preventDefault(); const k = dl.dataset.delloc; SET.custom = SET.custom.filter(c => c.n !== k); ['timeOrder', 'wxOrder', 'hideTime', 'hideWx'].forEach(x => SET[x] = SET[x].filter(y => y !== k)); saveSettings(); renderWorld(); render(); toast(`${k} deleted`); return }
   const hx = e.target.closest('[data-hide]'); if (hx) { e.preventDefault(); e.stopPropagation(); const k = hx.dataset.hk, id = hx.dataset.hide; if (!SET[k].includes(id)) SET[k].push(id); saveSettings(); renderWorld(); toast(`${id === 'here' ? 'Your location' : id} removed. Bring it back in Settings, Clocks and weather.`); if (cur === 'settings') render(); return }
   const t = e.target.closest('button,a'); if (!t) return;
@@ -744,7 +764,7 @@ document.addEventListener('click', async e => {
   if (t.closest('#whoBtn')) { const o = $('#who').classList.toggle('open'); $('#whoBtn').setAttribute('aria-expanded', o) } else if (!t.closest('#whoMenu')) $('#who')?.classList.remove('open');
   if (t.closest('#logout')) { $('#who').classList.remove('open'); logout() }
   if (t.closest('#whoSettings')) { $('#who').classList.remove('open'); location.hash = '#settings' }
-  if (t.id === 'burger') $('#app').classList.toggle('drawer');
+  if (t.id === 'burger' || t.id === 'tabMore') $('#app').classList.toggle('drawer');
   if (t.closest('#modeSw') && t.dataset.mode) { SET.view = t.dataset.mode; saveSettings(); buildNav(); const r = (location.hash || '').slice(1); const d = PAGES.find(x => x[0] === r); if (d && d[3] && SET.view !== 'manager') location.hash = '#overview'; else render(); toast(SET.view === 'manager' ? 'Manager mode: you can add and edit' : 'Investor mode: the view your investors see') }
   if (t.closest('#rng') && t.dataset.r) { range = t.dataset.r; render() }
   if (t.dataset.tab) { mTab = t.dataset.tab; if (location.hash === '#manage') { e.preventDefault(); render() } }
@@ -849,7 +869,7 @@ async function loadPublicPrices() {
   const { data } = await sb.from('quotes').select('name,price,change,change_pct,kind,updated_at').eq('kind', 'Benchmark');
   const list = data || []; if (!list.length) { $('#liveCardRows').innerHTML = '<div class="row"><span class="mu">Prices unavailable right now</span></div>'; return }
   $('#liveCardRows').innerHTML = list.map(q => `<div class="row"><span>${esc(q.name)}</span><span class="mono">${(+q.price).toLocaleString('en-US', { maximumFractionDigits: 2 })} <span class="${cls(+q.change_pct)}">${pc(+q.change_pct)}</span></span></div>`).join('') + `<div class="row"><span class="mu">Updated</span><span class="mono mu">${new Date(Math.max(...list.map(q => Date.parse(q.updated_at)))).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })}</span></div>`;
-  const one = list.map(q => `<div class="tk"><b>${esc(q.name)}</b><span>${(+q.price).toLocaleString('en-US', { maximumFractionDigits: 2 })}</span><span class="${cls(+q.change_pct)}">${pc(+q.change_pct)}</span></div>`).join('').repeat(4);
+  const one = list.map(q => `<a class="tk" href="${tvUrl(q.symbol)}" target="_blank" rel="noopener" title="Open ${esc(q.name)} in TradingView"><b>${esc(q.name)}</b><span>${(+q.price).toLocaleString('en-US', { maximumFractionDigits: 2 })}</span><span class="${cls(+q.change_pct)}">${pc(+q.change_pct)}</span></a>`).join('').repeat(4);
   $('#pubTape').innerHTML = `<div>${one}</div><div aria-hidden="true">${one}</div>`; $('#pubTape').hidden = false;
 }
 

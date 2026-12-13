@@ -356,7 +356,7 @@ select.chs{background:var(--p1);border:1px solid var(--ln);border-radius:999px;p
 .chip-x{position:absolute;top:-5px;right:-5px;width:18px;height:18px;border-radius:50%;border:1px solid var(--ln);background:var(--bg2);color:var(--mu);font-size:12px;line-height:1;display:grid;place-items:center;padding:0;cursor:pointer;opacity:0;transform:scale(.8);transition:opacity .15s,transform .15s;z-index:2}
 .tc:hover .chip-x,.wxc:hover .chip-x,.chip-x:focus-visible{opacity:1;transform:none}
 .chip-x:hover{color:var(--dn);border-color:var(--dn)}
-@media(hover:none){.chip-x{opacity:.75;transform:none}}
+@media(hover:none){.chip-x{display:none}}
 .wlist{padding:5px 5px 2px;margin:-5px -5px -2px}
 
 /* ---- add a location ---- */
@@ -368,3 +368,66 @@ select.chs{background:var(--p1);border:1px solid var(--ln);border-radius:999px;p
 #locRes button span{font-size:12.5px}
 .linkbtn{border:0;background:none;color:var(--dn);font:inherit;font-size:12.5px;cursor:pointer;padding:0 0 0 8px}
 .linkbtn:hover{text-decoration:underline}
+
+/* ---- ticker: portfolio item, your position, TradingView links ---- */
+a.tk{text-decoration:none;color:inherit;transition:background .15s}
+a.tk:hover{background:var(--p2)}
+.tk-port{background:color-mix(in srgb,var(--acc) 8%,transparent)}
+.tk-port b{color:var(--acc)}
+.tk-mine{color:var(--mu);padding-left:10px;border-left:1px solid var(--ln)}
+.tk-mine i{font-style:normal}
+
+/* ================= iPhone and iPad ================= */
+html{-webkit-text-size-adjust:100%;text-size-adjust:100%}
+a,button,select,input,label{-webkit-tap-highlight-color:transparent;touch-action:manipulation}
+.side{height:100vh;height:100dvh}
+/* notch and home-indicator space */
+.phead,.top{padding-left:max(clamp(14px,2.4vw,28px),env(safe-area-inset-left));padding-right:max(clamp(14px,2.4vw,28px),env(safe-area-inset-right))}
+.top{padding-top:max(10px,env(safe-area-inset-top))}
+.phead{padding-top:max(14px,env(safe-area-inset-top))}
+.side{padding-top:max(18px,env(safe-area-inset-top));padding-bottom:max(18px,env(safe-area-inset-bottom))}
+.main{padding-bottom:max(40px,calc(env(safe-area-inset-bottom) + 24px))}
+.tabbar{display:none}
+
+/* iPad landscape and small laptops: slim icon menu so the dashboard gets the room */
+@media(min-width:961px) and (max-width:1199px){
+  .app.show{--side:76px}
+  .app.show .navl span,.app.show .side .brand b,.app.show .navsec{display:none}
+  .app.show .navl{justify-content:center;padding:0}
+  .app.show .side .brand{justify-content:center;padding-left:0;padding-right:0}
+}
+/* iPad portrait and phones: menu slides in from the side */
+@media(max-width:960px){
+  .side{width:min(300px,84vw)}
+  .app.drawer .side{box-shadow:0 0 0 100vmax rgba(0,0,0,.5)}
+  .main{padding-left:max(16px,env(safe-area-inset-left));padding-right:max(16px,env(safe-area-inset-right))}
+  .navl{min-height:46px}
+}
+/* touch screens: bigger tap targets, no hover-only behaviour */
+@media(hover:none){
+  .btn,.seg button,.modesw button,.tabs button,select,.iconbtn{min-height:40px}
+  .tape:hover>div{animation-play-state:running}
+  .wbar,.editing .wbar{opacity:1}
+}
+/* iPhone */
+@media(max-width:600px){
+  .top{position:relative}
+  .inp,input,select,textarea{font-size:16px!important}
+  .ph h1{font-size:26px}
+  .pn{padding:16px}
+  .grid{gap:12px}
+  .tabs{overflow-x:auto;flex-wrap:nowrap;scrollbar-width:none}.tabs::-webkit-scrollbar{display:none}.tabs button{flex:none}
+  .scroll,.tablewrap{overflow-x:auto;-webkit-overflow-scrolling:touch}
+  .modal>div,.modal .box{width:calc(100vw - 24px);max-height:calc(100dvh - 40px);overflow:auto}
+  .tabbar{display:flex;position:fixed;left:0;right:0;bottom:0;z-index:30;padding:6px max(6px,env(safe-area-inset-left)) max(6px,env(safe-area-inset-bottom)) max(6px,env(safe-area-inset-right));background:color-mix(in srgb,var(--bg2) 82%,transparent);backdrop-filter:blur(20px) saturate(150%);-webkit-backdrop-filter:blur(20px) saturate(150%);border-top:1px solid var(--ln)}
+  .tab{flex:1;display:flex;flex-direction:column;align-items:center;gap:3px;padding:6px 2px;border:0;background:none;color:var(--mu);text-decoration:none;font:inherit;font-size:10.5px;min-width:0;cursor:pointer}
+  .tab svg{width:22px;height:22px}
+  .tab span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
+  .tab.on{color:var(--acc)}
+  .main{padding-bottom:calc(84px + env(safe-area-inset-bottom))}
+  .toast{bottom:calc(86px + env(safe-area-inset-bottom))}
+  .burger{display:none}
+  .app.drawer .tabbar{z-index:41}
+}
+/* opened from the home screen as an app */
+@media(display-mode:standalone){.phead,.top{-webkit-user-select:none;user-select:none}}
