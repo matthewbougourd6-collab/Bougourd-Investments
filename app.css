@@ -431,3 +431,5 @@ a,button,select,input,label{-webkit-tap-highlight-color:transparent;touch-action
 }
 /* opened from the home screen as an app */
 @media(display-mode:standalone){.phead,.top{-webkit-user-select:none;user-select:none}}
+
+/* ChatGPT source-code connection test — 2026-12-14. Comment only; no styling changes. */
