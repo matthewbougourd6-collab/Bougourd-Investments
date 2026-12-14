@@ -1,7 +1,18 @@
 {
 // ================= config =================
 const CFG = window.BI_CONFIG || {};
-const sb = window.supabase && CFG.supabaseUrl && CFG.supabaseAnonKey ? window.supabase.createClient(CFG.supabaseUrl, CFG.supabaseAnonKey) : null;
+function previewStorage() {
+  if (window.self === window.top) return;
+  for (const key of ['localStorage','sessionStorage']) {
+    try {
+      const storage = window[key];
+      storage.setItem('bi_probe','1'); storage.removeItem('bi_probe');
+      return storage;
+    } catch {}
+  }
+}
+const frameStore = previewStorage();
+const sb = window.supabase && CFG.supabaseUrl && CFG.supabaseAnonKey ? window.supabase.createClient(CFG.supabaseUrl, CFG.supabaseAnonKey, { auth: { persistSession: true, autoRefreshToken: true, ...(frameStore ? { storage: frameStore } : {}) } }) : null;
 const authHash = /type=(invite|recovery|signup|magiclink)/.exec(location.hash || '');
 
 // ================= helpers =================
@@ -261,9 +272,21 @@ function renderWorld() {
   const times = orderedPlaces('timeOrder').map(p => `<div class="tc${p.here ? ' here' : ''}" data-sid="${placeKey(p)}" title="${esc(p.n)} local time">${(k => `<button class="chip-x" data-hide="${k}" data-hk="hideTime" aria-label="Remove ${esc(p.n)}" title="Remove">×</button>`)(placeKey(p))}<small>${p.here ? '<i class="pin"></i>' : ''}${esc(p.n)}</small><b>${tfmt(now, p.tz)}</b></div>`).join('');
   const wx = orderedPlaces('wxOrder').map(p => { const w = WX[p.n]; const night = w ? !w.day : (() => { const h = parts(now, p.tz).h; return h < 6 || h >= 18 })();
     return `<a class="wxc${p.here ? ' here' : ''}" data-sid="${placeKey(p)}" draggable="false" href="${esc(bbcUrl(p))}" target="_blank" rel="noopener" title="${esc(p.n)}${w ? ' · ' + WMO(w.c) : ''} · BBC forecast">${(k => `<button class="chip-x" data-hide="${k}" data-hk="hideWx" aria-label="Remove ${esc(p.n)}" title="Remove">×</button>`)(placeKey(p))}${WXI(w ? w.c : -1, night, 22)}<span><b>${w && isFinite(w.t) ? Math.round(w.t) + '°' : '–°'}</b><small>${esc(p.n)}</small></span></a>` }).join('');
-  $$('.wrow').forEach(r => { const g = SET.groupOrder || ['times', 'weather']; g.forEach(k => { const el = r.querySelector(`[data-sid="${k}"]`); if (el) r.appendChild(el) }) });
-  $$('[data-times]').forEach(e => e.innerHTML = times);
-  $$('[data-weather]').forEach(e => e.innerHTML = wx);
+  $$('.wrow').forEach(r => {
+    const order = SET.groupOrder || ['times','weather'];
+    order.forEach((k,i) => {
+      const el = r.querySelector('[data-sid="' + k + '"]');
+      if (el && r.children[i] !== el) r.insertBefore(el,r.children[i] || null);
+    });
+  });
+  for (const [selector, html] of [['[data-times]',times],['[data-weather]',wx]]) {
+    $$(selector).forEach(el => {
+      if (el._lastMarkup !== html) {
+        el.innerHTML = html;
+        el._lastMarkup = html;
+      }
+    });
+  }
   const pr = mk.open && mk.s ? (now - mk.s.open) / (mk.s.close - mk.s.open) : 0;
   const mkHTML = `<span class="mk-dot${mk.open ? ' on' : ''}"></span><span class="mk-t"><small>${mk.open ? 'NYSE open · closes in' : mk.phase === 'Pre-market' ? 'Pre-market · opens in' : 'NYSE closed · opens in'}</small><b>${dur(mk.next - now)}</b></span>${mk.open ? `<span class="mk-bar"><i style="width:${(pr * 100).toFixed(1)}%"></i></span>` : ''}`;
   $$('[data-market]').forEach(e => { e.innerHTML = mkHTML; e.setAttribute('href', authed ? '#market-clock' : '#home') });
@@ -676,15 +699,19 @@ function buildNav() {
 }
 function markNav() { const r = (location.hash || '').slice(1); $$('.navl,.tab').forEach(a => a.classList.toggle('on', a.getAttribute('href') === '#' + r)) }
 const PUB = ['home', 'about', 'contact', 'login', 'reset'];
+const embedded = window.self !== window.top;
+let pendingView;
 function route() {
+  document.getElementById('restoring')?.remove();
+  if (embedded && !location.hash && !authed) history.replaceState(null,'','#login');
   let r = (location.hash || '#home').slice(1); if (!PUB.includes(r) && !V[r]) r = authed ? (SET.start || 'overview') : 'home';
-  if (V[r] && !authed) { sessionStorage.setItem('bi_next', r); r = 'login'; history.replaceState(null, '', '#login') }
+  if (V[r] && !authed) { pendingView = r; try { sessionStorage.setItem('bi_next', r) } catch {} r = 'login'; history.replaceState(null, '', '#login') }
   const isApp = !!V[r];
   $('#pub').classList.toggle('show', !isApp); $('#app').classList.toggle('show', isApp); $('#app').classList.remove('drawer');
   $$('[data-page]').forEach(p => p.hidden = p.dataset.page != r);
   $$('.phead nav a').forEach(a => a.classList.toggle('on', a.dataset.r == r));
   $('#pubLogin').textContent = authed ? 'Open dashboard' : 'Log in'; $('#pubLogin').setAttribute('href', authed ? '#' + (SET.start || 'overview') : '#login');
-  if (isApp) { render(); window.scrollTo(0, 0) } else { cur = r; if (r === 'home') startHero(); if (r === 'login') prepLogin() }
+  if (isApp) { render(); window.scrollTo(0, 0) } else { cur = r; if (r === 'home' && !embedded) startHero(); if (r === 'login') prepLogin() }
   markNav();
 }
 let editPage = '';
@@ -740,8 +767,10 @@ async function enter(session, silent) {
   $('#whoName').textContent = inv.name; $('#whoRole').textContent = inv.role === 'Owner' ? 'Fund owner' : 'Investor';
   buildNav();
   await startData();
-  const next = sessionStorage.getItem('bi_next'); sessionStorage.removeItem('bi_next');
-  location.hash = '#' + (next && V[next] ? next : (SET.start || 'overview')); route();
+  let next = pendingView; pendingView = null;
+  try { next ||= sessionStorage.getItem('bi_next'); sessionStorage.removeItem('bi_next') } catch {}
+  history.replaceState(null,'','#' + (next && V[next] ? next : (SET.start || 'overview')));
+  route();
 }
 $('#loginForm').addEventListener('submit', async e => {
   e.preventDefault(); const msg = $('#loginMsg'); if (!sb) return; msg.className = 'msg'; msg.textContent = 'Signing in…'; $('#loginBtn').disabled = true;
@@ -760,7 +789,7 @@ document.addEventListener('click', async e => {
   const hx = e.target.closest('[data-hide]'); if (hx) { e.preventDefault(); e.stopPropagation(); const k = hx.dataset.hk, id = hx.dataset.hide; if (!SET[k].includes(id)) SET[k].push(id); saveSettings(); renderWorld(); toast(`${id === 'here' ? 'Your location' : id} removed. Bring it back in Settings, Clocks and weather.`); if (cur === 'settings') render(); return }
   const t = e.target.closest('button,a'); if (!t) return;
   if (t.dataset.copy) { try { await navigator.clipboard.writeText(t.dataset.copy); toast('Email address copied') } catch (err) { toast(t.dataset.copy) } }
-  if (t.hasAttribute('data-theme-toggle')) { SET.mode = SET.mode === 'light' ? 'dark' : 'light'; saveSettings(); if (cur && V[cur]) render(); if (cur === 'home') startHero() }
+  if (t.hasAttribute('data-theme-toggle')) { SET.mode = SET.mode === 'light' ? 'dark' : 'light'; saveSettings(); if (cur && V[cur]) render(); if (cur === 'home' && !embedded) startHero() }
   if (t.closest('#whoBtn')) { const o = $('#who').classList.toggle('open'); $('#whoBtn').setAttribute('aria-expanded', o) } else if (!t.closest('#whoMenu')) $('#who')?.classList.remove('open');
   if (t.closest('#logout')) { $('#who').classList.remove('open'); logout() }
   if (t.closest('#whoSettings')) { $('#who').classList.remove('open'); location.hash = '#settings' }
@@ -824,14 +853,14 @@ $('#dwForm').addEventListener('submit', async e => {
 });
 
 // ================= public home: animated market scene =================
-let heroRAF = 0;
+let heroRAF = 0, heroObserver;
 function startHero() {
   const cv = $('#heroCanvas'); if (!cv) return; cancelAnimationFrame(heroRAF);
   const ctx = cv.getContext('2d'); const css = getComputedStyle(document.documentElement);
   const acc = css.getPropertyValue('--acc').trim() || '#e2c275', up = css.getPropertyValue('--up').trim(), dn = css.getPropertyValue('--dn').trim(), ln = document.documentElement.dataset.mode === 'light' ? 'rgba(20,18,12,.07)' : 'rgba(255,255,255,.05)';
   let W = 0, H = 0, dpr = Math.min(2, devicePixelRatio || 1), mx = 0, my = 0;
   const size = () => { W = cv.clientWidth; H = cv.clientHeight; cv.width = W * dpr; cv.height = H * dpr; ctx.setTransform(dpr, 0, 0, dpr, 0, 0) };
-  size(); new ResizeObserver(size).observe(cv);
+  heroObserver?.disconnect(); size(); heroObserver = new ResizeObserver(size); heroObserver.observe(cv);
   cv.parentElement.onpointermove = e => { const r = cv.getBoundingClientRect(); mx = (e.clientX - r.left) / r.width - .5; my = (e.clientY - r.top) / r.height - .5 };
   let seed = 11; const rnd = () => (seed = seed * 16807 % 2147483647) / 2147483647;
   const candles = []; let price = 100; const CW = 14;
@@ -877,12 +906,26 @@ async function loadPublicPrices() {
 setInterval(() => { renderWorld(); if (cur == 'market-clock' && authed) tickClock(); const a = $('#liveAge'); if (a && lastQ) { const mk = market(Date.now()); a.textContent = mk.open ? `Live · prices ${Math.round((Date.now() - lastQ) / 1000)}s old` : 'Market closed · last prices' } }, 1000);
 renderWorld(); bindWorldDrag(); loadWeather(); locate(false); setInterval(() => { if (!document.hidden) loadWeather() }, 600000);
 loadPublicPrices(); setInterval(() => { if (!document.hidden && !authed) loadPublicPrices() }, 60000);
+if (embedded && $('#sessionHint')) {
+  const hint = $('#sessionHint');
+  hint.hidden = false;
+  try {
+    localStorage.setItem('bi_probe','1'); localStorage.removeItem('bi_probe');
+  } catch {
+    hint.textContent = 'Storage is blocked here. You may need to sign in again when you reopen this preview.';
+  }
+
+}
 if (!sb) route();
 else {
   sb.auth.onAuthStateChange((ev) => { if (ev == 'PASSWORD_RECOVERY') { location.hash = '#reset'; route() } if (ev == 'SIGNED_OUT' && authed) logout() });
   sb.auth.getSession().then(({ data }) => {
     if (authHash && data.session) { history.replaceState(null, '', '#reset'); route(); return }
-    if (data.session) enter(data.session, true).then(() => { if (!authed) route() }); else route();
+    if (!data.session) return route();
+    return enter(data.session, true).then(() => { if (!authed) route() });
+  }).catch(() => {
+    route();
+    $('#loginMsg').textContent = 'Could not restore your session. Please reopen the preview or sign in again.';
   });
 }
 }
