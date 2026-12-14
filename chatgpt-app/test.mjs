@@ -55,3 +55,14 @@ test("widget waits for the host and acknowledges before framing Investments",asy
  assert.equal(frame.src,frame.dataset.src);
  }
 });
+test("launcher is pinned to the existing Investments site and returns no records",async()=>{
+ const {tools:[tool]}=await rpc("tools/list");
+ const {contents:[page]}=await rpc("resources/read",{uri:tool._meta.ui.resourceUri});
+ assert.ok(page.text.includes('data-src="https://matthewbougourd6-collab.github.io/Bougourd-Investments/"'));
+ assert.equal((page.text.match(/<iframe /g)||[]).length,1);
+ assert.doesNotMatch(page.text,/supabase\.co|script\.google\.com|service_role|estate-crm/i);
+ const result=await rpc("tools/call",{name:tool.name,arguments:{}});
+ assert.equal(result.structuredContent,undefined);
+ assert.equal(result.content.length,1);
+ assert.equal(result.content[0].type,"text");
+});
