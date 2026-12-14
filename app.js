@@ -682,7 +682,7 @@ V.settings = () => {
   if (sTab === 'world') { const hc = hereCity(); const isC = k => (s.custom || []).some(c => c.n === k); const nm = k => (k === 'here' ? `Your location${HERE ? ' (' + esc(HERE.n) + ')' : ''}` : esc(k) + (k === hc ? ' <span class="pill">Your location</span>' : '')) + (isC(k) ? ` <button class="linkbtn" data-delloc="${esc(k)}" title="Delete this location">Delete</button>` : ''); const list = (key, hide, attr) => `<div class="stack-list" id="${key}List">${s[key].filter(k => k !== 'here' || hereSeparate()).map(k => `<div data-sid="${k}">${HANDLE}<span style="flex:1">${nm(k)}</span><label class="chk"><input type="checkbox" ${attr}="${k}"${s[hide].includes(k) ? '' : ' checked'}> Show</label></div>`).join('')}</div>`;
     body = `<div class="addloc"><span class="lbl">Add a location</span><div class="addloc-row"><input class="inp" id="locQ" placeholder="Search for a city, for example Paris or Singapore" autocomplete="off"><div class="pick-list" id="locRes" hidden></div></div><p class="mu" style="margin:6px 0 0;font-size:13px">New locations are added to both the times and the weather. Untick either one if you only want it in one place.</p></div>
     <div class="grid"><div class="s6"><h3 style="font-size:15px;margin-bottom:6px">Times</h3><p class="mu" style="margin-top:0;font-size:13.5px">Drag to set the order of the clocks.</p>${list('timeOrder', 'hideTime', 'data-tshow')}</div><div class="s6"><h3 style="font-size:15px;margin-bottom:6px">Weather</h3><p class="mu" style="margin-top:0;font-size:13.5px">Drag to set the order of the weather. Dubai is always available.</p>${list('wxOrder', 'hideWx', 'data-xshow')}</div></div>` }
-  if (sTab === 'account') body = `<div class="form"><div class="field"><span class="lbl">Signed in as</span><div>${esc(S.inv?.email || '')}</div></div><div class="field"><span class="lbl">Role</span><div>${esc(S.inv?.role || '')}</div></div><div class="field full"><span class="lbl">Password</span><div><button class="btn sm" id="sPw">Email me a password reset link</button></div></div><div class="field full"><span class="lbl">Your location</span><div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><span>${esc(HERE ? HERE.n : 'Not detected')}</span><button class="btn sm" id="sLoc">Detect my location again</button></div></div></div>`;
+  if (sTab === 'account') body = `<div class="form"><div class="field"><span class="lbl">Signed in as</span><div>${esc(S.inv?.email || '')}</div></div><div class="field"><span class="lbl">Role</span><div>${esc(S.inv?.role || '')}</div></div>${S.inv?.role === 'Owner' ? `<div class="field full"><span class="lbl">Database backup</span><div style="display:flex;flex-direction:column;gap:6px;align-items:flex-start"><button class="btn sm" id="sBackup">Download a backup now</button><span class="mu" style="font-size:13px">A full copy of the website's database: investors, settings, requests, website changes and the synced sheet data. Passwords are never included. Your Google Sheets are backed up separately by the bridge.</span></div></div>` : ''}<div class="field full"><span class="lbl">Password</span><div><button class="btn sm" id="sPw">Email me a password reset link</button></div></div><div class="field full"><span class="lbl">Your location</span><div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><span>${esc(HERE ? HERE.n : 'Not detected')}</span><button class="btn sm" id="sLoc">Detect my location again</button></div></div></div>`;
   return `<div class="ph"><div><h1>${esc(pageName('settings'))}</h1><div class="sub">Saved to your log-in and applied on every device.</div></div></div><div class="pn"><div class="tabs">${tabs.map(([k, l]) => `<button data-stab="${k}" class="${k === sTab ? 'on' : ''}">${l}</button>`).join('')}</div>${body}</div>`;
 };
 V.settings.mount = () => {
@@ -695,6 +695,12 @@ V.settings.mount = () => {
   on('#sScale', 'input', e => { SET.scale = +e.target.value; $('#sScaleV').textContent = SET.scale + '%'; saveSettings() });
   on('#sStart', 'change', e => { SET.start = e.target.value; saveSettings() });
   on('#sReset', 'click', () => { const v = SET.view; SET = DEFAULTS(); SET.view = v; saveSettings(); buildNav(); render(); toast('Settings reset') });
+  on('#sBackup', 'click', async e => { const b = e.currentTarget; b.disabled = true; b.textContent = 'Preparing backup…';
+    try { const r = await admin({ action: 'backup' }); if (!r || r.error) throw new Error(r?.error || 'No reply');
+      const name = `bougourd-investments-backup-${today()}.json`, url = URL.createObjectURL(new Blob([JSON.stringify(r, null, 1)], { type: 'application/json' }));
+      const a = document.createElement('a'); a.href = url; a.download = name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 5000);
+      toast(`Backup downloaded: ${Object.values(r.counts || {}).reduce((x, y) => x + y, 0)} records`) } catch (err) { toast('Backup failed: ' + err.message) }
+    b.disabled = false; b.textContent = 'Download a backup now' });
   on('#sPw', 'click', async () => { const { error } = await sb.auth.resetPasswordForEmail(S.inv.email, { redirectTo: location.origin + location.pathname }); toast(error ? error.message : 'Reset link sent to ' + S.inv.email) });
   on('#sLoc', 'click', () => { HERE = null; store('bi_here2', null); locate(true); toast('Detecting your location…') });
   $$('[data-pname]').forEach(i => i.addEventListener('change', () => { SET.pages.find(p => p.id === i.dataset.pname).name = i.value.trim(); saveSettings(); buildNav() }));
@@ -957,3 +963,15 @@ else {
 }
 }
 addEventListener('hashchange', () => document.getElementById('who')?.classList.remove('open'));
+
+// iPhone and iPad pause pages in the background and close their live connection.
+// When the page comes back, renew the sign-in and reload the figures.
+let hiddenAt = 0;
+document.addEventListener('visibilitychange', async () => {
+  if (document.hidden) { hiddenAt = Date.now(); return }
+  if (!sb || !authed) return;
+  const { data } = await sb.auth.getSession();
+  if (!data.session) { const r = await sb.auth.refreshSession(); if (!r.data.session) return }
+  if (Date.now() - hiddenAt > 30000) startData();
+});
+addEventListener('pageshow', e => { if (e.persisted && sb && authed) startData() });
