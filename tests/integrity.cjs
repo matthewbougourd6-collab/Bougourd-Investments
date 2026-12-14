@@ -1,0 +1,13 @@
+const assert = require('node:assert/strict');
+const src = require('node:fs').readFileSync('app.js','utf8');
+const num = Function(src.match(/const num = .*$/m)[0]+';return num')();
+const {feedAge,returnGaps}=Function('num',src.slice(src.indexOf('function feedAge('),src.indexOf('function returnsSeries('))+';return {feedAge,returnGaps}')(num);
+const at=Date.parse("2026-01-01T12:00:00Z");
+assert.equal(feedAge({},at,true),"Prices unavailable");
+assert.match(feedAge([{quote_time:"2026-01-01T11:00:00Z",updated_at:"2026-01-01T11:59:58Z"}],at,true),/1h.*2s/);
+assert.match(feedAge([{}],at,false),/Closed.*\?/);
+const prev=['day1',0,0,0,'$100.00'];
+assert.deepEqual(returnGaps([prev,['day2','$2.00',0,'N/A','$102.00']]),[]);
+assert.deepEqual(returnGaps([prev,['day2','$2.00',0,'N/A','$103.00']]),['day2']);
+assert.deepEqual(returnGaps([prev,['day2','$2.00',0,1,'$103.00']]),[]);
+assert.deepEqual(returnGaps([prev,['day2','($2.00)',0,'N/A','$98.00']]),[]);

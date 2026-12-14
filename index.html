@@ -21,6 +21,14 @@
 // Apply saved look before the page paints, so there's no flash.
 try{const s=JSON.parse(localStorage.getItem('bi_look')||'null');if(s&&s.vars){for(const k in s.vars)document.documentElement.style.setProperty(k,s.vars[k]);document.documentElement.dataset.mode=s.mode||'dark'}}catch(e){}
 </script>
+<style>
+@media(max-width:900px){
+body.dev-phone nav,body.dev-tablet nav,.wlist,.tabs,.tablewrap{scrollbar-width:thin!important;scrollbar-color:#9c874f transparent;scroll-padding-inline:12px}
+body.dev-phone nav button,.wlist button{min-height:36px}
+#liveAge{white-space:normal;overflow-wrap:anywhere;font-size:11px}
+input[type=email],input[type=password]{font-size:16px!important}
+}
+</style>
 </head>
 <body>
 <div id="restoring" role="status" style="padding:32px;text-align:center">Opening Bougourd Investments…</div>
@@ -202,6 +210,6 @@ html.framed .login input{min-width:0;width:100%}
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.119.2/dist/umd/supabase.js"></script>
 <script src="config.js"></script>
-<script src="app.js?v=20261214-frame2"></script>
+<script src="app.js?v=20261214-integrity1"></script>
 </body>
 </html>

@@ -379,6 +379,33 @@ function mainTotals() {
   const total = stocks + cash;
   return { h, stocks, cash, total, day, dayPct: isFinite(day) ? day / (total - day || 1) : NaN, sheetTot, live, vd: valDate() };
 }
+function feedAge(quotes, now, open) {
+  const items = Object.values(quotes || {});
+  if (!items.length) return 'Prices unavailable';
+  const age = key => {
+    const times = items.map(q => Date.parse(q[key]));
+    if (times.some(t => !Number.isFinite(t) || t > now + 60000)) return '?';
+    const s = Math.max(0, Math.floor((now - Math.min(...times))/1000));
+    return s < 60 ? s+'s' : s < 3600 ? Math.floor(s/60)+'m' : Math.floor(s/3600)+'h';
+  };
+  return (open ? 'Oldest trade ' : 'Closed · oldest trade ') + age('quote_time') + ' · sync ' + age('updated_at');
+}
+function returnGaps(records) {
+  const gaps = [];
+  for (let i=1; i<records.length; i++) {
+    const r=records[i], prev=records[i-1];
+    if (!r || !prev || !r[0] || !prev[0]) continue;
+    const before=num(prev[4]), close=num(r[4]), gain=num(r[1]);
+    const flow=String(r[3] ?? '').trim().toUpperCase();
+    if (flow && flow !== 'N/A' && num(flow)!==0) continue;
+    if ([before,close,gain].every(Number.isFinite) && Math.abs(close-before-gain)>0.011) gaps.push(r[0]);
+  }
+  return gaps;
+}
+function continuityNotice() {
+  const gaps = returnGaps(S.main.returns || []);
+  return gaps.length ? '<div class="warn" role="status">Review '+gaps.length+' balance movement(s) without a recorded cash flow. First date: '+esc(String(gaps[0]))+'</div>' : '';
+}
 function returnsSeries() { return rows(S.main.returns).map(r => ({ x: +pdate(r[0]), y: num(r[4]), d: r[0] })).filter(p => p.x && isFinite(p.y)) }
 function fund(daily) { const pts = rows(daily).map(r => ({ x: +pdate(r[0]), y: num(r[3]), r: num(r[1]), rp: pct(r[2]) })).filter(p => p.x && isFinite(p.y)); const start = pts[0]?.y, last = pts.at(-1)?.y; return { pts, start, last, ret: last - start, retp: start ? (last - start) / start : NaN } }
 const otherFunds = () => { const b = fund(S.bet.daily).last, t = fund(S.trd.daily).last; return (isFinite(b) ? b : 0) + (isFinite(t) ? t : 0) };
@@ -421,7 +448,7 @@ function benchBars() { const b = benchRows(); if (!b.length) return `<div class=
 
 // ---- overview widgets ----
 const W = {
-  total: () => { const m = mainTotals(), mk = market(Date.now()); const at = num(dashVal('All-Time Profit / Loss')), ap = pct(dashVal('All-Time Return')); return `<div class="pn"><div class="lbl">Total holdings, all funds</div><div class="big" data-live="all" style="margin:8px 0 10px">${bigUsd(m.total + otherFunds())}</div><div style="display:flex;gap:14px;flex-wrap:wrap;font-size:13.5px"><span class="num ${cls(m.day)}">${sgn(m.day)} (${pc(m.dayPct)}) ${dayLabel()}</span><span class="num ${cls(at)}">${sgn(at)} (${pc(ap)}) all time</span><span class="mu" style="display:inline-flex;align-items:center;gap:6px"><span class="dot${mk.open ? ' on' : ''}"></span><span id="liveAge">${mk.open ? 'Live' : 'Market closed · last prices'}</span></span></div></div>` },
+  total: () => { const m = mainTotals(), mk = market(Date.now()); const at = num(dashVal('All-Time Profit / Loss')), ap = pct(dashVal('All-Time Return')); return `<div class="pn"><div class="lbl">Total holdings, all funds</div><div class="big" data-live="all" style="margin:8px 0 10px">${bigUsd(m.total + otherFunds())}</div><div style="display:flex;gap:14px;flex-wrap:wrap;font-size:13.5px"><span class="num ${cls(m.day)}">${sgn(m.day)} (${pc(m.dayPct)}) ${dayLabel()}</span><span class="num ${cls(at)}">${sgn(at)} (${pc(ap)}) all time</span><span class="mu" style="display:inline-flex;align-items:center;gap:6px"><span class="dot${mk.open ? ' on' : ''}"></span><span id="liveAge">${feedAge(S.q, Date.now(), mk.open)}</span></span></div></div>` },
   chart: () => `<div class="pn"><h3>Investment portfolio value <span style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">${chartSel('overview')}<span class="seg" id="rng">${['1M', '3M', '6M', 'YTD', 'ALL'].map(r => `<button data-r="${r}" class="${r == range ? 'on' : ''}">${r == 'ALL' ? 'All' : r}</button>`).join('')}</span></span></h3>${figHTML('ovFig')}</div>`,
   funds: () => { const m = mainTotals(); return `<div class="grid" style="--gap:var(--gap)"><a class="pn kpi s4" href="#holdings"><div class="k">Investment portfolio (live)</div><div class="v" data-live="main">${usd(m.total)}</div><div class="d ${cls(m.day)}">${sgn(m.day)} ${dayLabel()}</div></a><div class="s4">${fundCard('betting-fund', 'Betting fund', fund(S.bet.daily))}</div><div class="s4">${fundCard('trading', 'Trading portfolio', fund(S.trd.daily))}</div></div>` },
   quick: () => `<div class="pn"><h3>Quick actions <small>Writes to your Google Sheets</small></h3><div style="display:flex;flex-wrap:wrap;gap:8px"><a class="btn pri sm" href="#manage" data-tab="order">New order</a><a class="btn sm" href="#manage" data-tab="trade">New trade</a><a class="btn sm" href="#manage" data-tab="bet">New bet</a><a class="btn sm" href="#manage" data-tab="cash">Deposit / withdraw</a><a class="btn sm" href="#manage" data-tab="watch">Add a stock</a></div><p class="note">${syncNote()}</p></div>`,
@@ -466,7 +493,7 @@ V.performance = () => {
   const b = benchRows(), p = b.find(x => x.n == 'Portfolio'), g = k => dashVal(k), q = quotes(), m = mainTotals();
   const ahead = p && b.length > 1 ? b.slice(1).every(x => p.ytd >= x.ytd) : null;
   const it = [{ n: 'Portfolio', v: m.dayPct }].concat(Object.entries(q).filter(([, v]) => v.ty == 'Benchmark').map(([n, v]) => ({ n, v: v.cp, px: v.p }))); const mx = Math.max(...it.map(x => Math.abs(x.v || 0)), .0001);
-  return `${errBox(['main.dash'])}<div class="ph"><div><h1>${esc(pageName('performance'))}</h1><div class="sub">${ahead === null ? '' : ahead ? 'The portfolio is ahead of both benchmarks this year.' : 'The portfolio trails ' + b.filter(x => x.n != 'Portfolio' && x.ytd > p.ytd).map(x => x.n).join(' and ') + ' this year.'}</div></div></div>
+  return `${errBox(['main.dash','main.returns'])}${continuityNotice()}<div class="ph"><div><h1>${esc(pageName('performance'))}</h1><div class="sub">${ahead === null ? '' : ahead ? 'The portfolio is ahead of both benchmarks this year.' : 'The portfolio trails ' + b.filter(x => x.n != 'Portfolio' && x.ytd > p.ytd).map(x => x.n).join(' and ') + ' this year.'}</div></div></div>
   <div class="grid"><div class="pn s8"><h3>YTD return</h3>${benchBars()}<div class="scroll" style="margin-top:12px"><table><thead><tr><th>Benchmark</th><th class="r">YTD</th><th class="r">Gap to portfolio</th><th class="r">Lifespan</th><th class="r">Lifespan gap</th></tr></thead><tbody>${b.map(x => `<tr><td>${esc(x.n)}</td><td class="r ${cls(x.ytd)}">${pc(x.ytd)}</td><td class="r">${pc(x.vs)}</td><td class="r ${cls(x.life)}">${pc(x.life)}</td><td class="r">${pc(x.lvs)}</td></tr>`).join('')}</tbody></table></div></div>
   <div class="pn s4"><h3>Contribution-adjusted</h3>${['Net Contributions', 'Investment Gain', 'Gain on Contributions', 'Current Drawdown', 'Maximum Drawdown', 'Best Day', 'Worst Day', 'Latest Daily P/L'].map(k => `<div class="brow" style="grid-template-columns:1fr auto"><span class="mu">${k}</span><span class="num">${esc(g(k) || '—')}</span></div>`).join('')}</div>
   <div class="pn s12"><h3>${dayLabel() === 'today' ? 'Today' : 'Last session'} vs the indices <small>Live</small></h3>${it.map(x => `<div class="brow"><span>${esc(x.n)}${x.px ? ` <span class="mu mono" style="font-size:12px">${x.px.toLocaleString('en-US', { maximumFractionDigits: 2 })}</span>` : ''}</span><div style="display:flex;justify-content:${x.v < 0 ? 'flex-end' : 'flex-start'}"><div class="bar" style="width:${Math.abs(x.v || 0) / mx * 100}%;${x.n == 'Portfolio' ? (x.v < 0 ? 'background:var(--dn)' : '') : 'background:var(--mu);opacity:.5'}"></div></div><span class="num ${cls(x.v)}">${pc(x.v)}</span></div>`).join('')}</div></div>`;
@@ -475,7 +502,7 @@ V.performance = () => {
 function monthRows() { const d = S.main.dash || []; const i = d.findIndex(r => r[0] == 'Month'); if (i < 0) return []; const o = []; for (let k = i + 1; k < d.length; k++) { const r = d[k] || []; if (!/\d{4}/.test(r[0] || '')) break; o.push({ m: r[0], s: num(r[1]), e: num(r[2]), dep: num(r[3]), pl: num(r[4]), rp: pct(r[5]), best: num(r[6]), worst: num(r[7]) }) } return o }
 V.monthly = () => {
   const r = monthRows(); const mx = Math.max(...r.map(x => Math.abs(x.rp)), .0001); const up = r.filter(x => x.rp > 0).length; const tot = r.reduce((s, x) => s + (x.pl || 0), 0);
-  return `${errBox(['main.dash'])}<div class="ph"><div><h1>${esc(pageName('monthly'))}</h1><div class="sub">${r.length ? `${up} of ${r.length} months were positive.` : ''}</div></div></div>
+  return `${errBox(['main.dash','main.returns'])}${continuityNotice()}<div class="ph"><div><h1>${esc(pageName('monthly'))}</h1><div class="sub">${r.length ? `${up} of ${r.length} months were positive.` : ''}</div></div></div>
   <div class="grid"><div class="pn kpi s3"><div class="k">Investment P/L, all months</div><div class="v ${cls(tot)}">${sgn(tot)}</div></div><div class="pn kpi s3"><div class="k">Best month</div><div class="v up">${r.length ? pc(Math.max(...r.map(x => x.rp))) : '—'}</div></div><div class="pn kpi s3"><div class="k">Worst month</div><div class="v dn">${r.length ? pc(Math.min(...r.map(x => x.rp))) : '—'}</div></div><div class="pn kpi s3"><div class="k">Net deposits</div><div class="v">${usd(r.reduce((s, x) => s + (x.dep || 0), 0))}</div></div>
   <div class="pn s12"><h3>Return by month</h3>${r.map(x => `<div class="brow" style="grid-template-columns:minmax(110px,150px) minmax(0,1fr) minmax(0,1fr) 70px"><span>${esc(x.m)}</span><div style="display:flex;justify-content:flex-end">${x.rp < 0 ? `<div class="bar" style="width:${-x.rp / mx * 100}%;background:var(--dn)"></div>` : ''}</div><div>${x.rp > 0 ? `<div class="bar" style="width:${x.rp / mx * 100}%"></div>` : ''}</div><span class="num ${cls(x.rp)}" style="text-align:right">${pc(x.rp)}</span></div>`).join('') || '<div class="empty">Loading…</div>'}</div>
   <div class="pn s12"><div class="scroll"><table class="stack"><thead><tr><th>Month</th><th class="r">Start</th><th class="r">End</th><th class="r">Net deposits</th><th class="r">Investment P/L</th><th class="r">Return</th><th class="r">Best day</th><th class="r">Worst day</th></tr></thead><tbody>${r.map(x => `<tr><td data-l="Month">${esc(x.m)}</td><td class="r" data-l="Start">${usd(x.s)}</td><td class="r" data-l="End">${usd(x.e)}</td><td class="r" data-l="Deposits">${sgn(x.dep)}</td><td class="r ${cls(x.pl)}" data-l="P/L">${sgn(x.pl)}</td><td class="r ${cls(x.rp)}" data-l="Return">${pc(x.rp)}</td><td class="r up" data-l="Best day">${sgn(x.best)}</td><td class="r dn" data-l="Worst day">${sgn(x.worst)}</td></tr>`).join('')}</tbody></table></div></div></div>`;
@@ -737,7 +764,7 @@ async function loadWrites() { if (S.inv?.role !== 'Owner') return; const { data 
 function stopData() { chans.forEach(c => sb.removeChannel(c)); chans = []; clearInterval(qPoll) }
 async function startData() {
   stopData();
-  const { data, error } = await sb.from('sheet_data').select('key,rows,updated_at');
+  const { data, error } = await sb.from('sheet_data').select('key,rows,updated_at').eq('investor_id', S.inv.id);
   if (error) KEYS.forEach(k => S.err[k] = { msg: 'Your portfolio data couldn\'t load: ' + error.message });
   (data || []).forEach(applySheet); KEYS.forEach(k => { const [g, kk] = k.split('.'); if (S[g][kk] === undefined) S[g][kk] = [] });
   S.synced = (data || []).map(r => r.updated_at).sort().pop() || '';
@@ -748,7 +775,7 @@ async function startData() {
     .on('postgres_changes', { event: '*', schema: 'public', table: 'sheet_writes' }, () => loadWrites())
     .on('postgres_changes', { event: '*', schema: 'public', table: 'requests' }, () => loadReqs().then(rerender))
     .subscribe());
-  qPoll = setInterval(() => { if (!document.hidden) loadQuotes() }, 15000);
+  qPoll = setInterval(() => { if (!document.hidden && Date.now()-lastQ >= 15000) loadQuotes() }, 15000);
 }
 
 // ================= auth =================
@@ -903,7 +930,7 @@ async function loadPublicPrices() {
 }
 
 // ================= tick and boot =================
-setInterval(() => { renderWorld(); if (cur == 'market-clock' && authed) tickClock(); const a = $('#liveAge'); if (a && lastQ) { const mk = market(Date.now()); a.textContent = mk.open ? `Live · prices ${Math.round((Date.now() - lastQ) / 1000)}s old` : 'Market closed · last prices' } }, 1000);
+setInterval(() => { renderWorld(); if (cur == 'market-clock' && authed) tickClock(); const a = $('#liveAge'); if (a) a.textContent = feedAge(S.q, Date.now(), market(Date.now()).open); }, 1000);
 renderWorld(); bindWorldDrag(); loadWeather(); locate(false); setInterval(() => { if (!document.hidden) loadWeather() }, 600000);
 loadPublicPrices(); setInterval(() => { if (!document.hidden && !authed) loadPublicPrices() }, 60000);
 if (embedded && $('#sessionHint')) {
