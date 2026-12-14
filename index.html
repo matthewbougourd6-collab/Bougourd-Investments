@@ -23,6 +23,17 @@ try{const s=JSON.parse(localStorage.getItem('bi_look')||'null');if(s&&s.vars){fo
 </script>
 </head>
 <body>
+<div id="restoring" role="status" style="padding:32px;text-align:center">Opening Bougourd Investments…</div>
+<style>
+html.framed .hero canvas,html.framed .tape{display:none}
+html.framed .hero{min-height:0}
+html.framed .mk-t b{font-variant-numeric:tabular-nums}
+html.framed #pub:has([data-page="login"]:not([hidden])) :is(.pworld,.phead .mkt,.foot){display:none}
+html.framed #restoring{min-height:420px}
+html.framed .login{overflow-wrap:anywhere}
+html.framed .login input{min-width:0;width:100%}
+</style>
+<script>if(window.self!==window.top) document.documentElement.classList.add('framed')</script>
 
 <!-- ================= PUBLIC SITE ================= -->
 <section class="pub" id="pub">
@@ -113,8 +124,9 @@ try{const s=JSON.parse(localStorage.getItem('bi_look')||'null');if(s&&s.vars){fo
       <div class="card login">
         <h2 style="font-size:28px">Investor log in</h2>
         <p class="mu" style="font-size:14px">Each investor has a private log-in and sees only their own funds.</p>
+        <p id="sessionHint" class="mu" hidden style="font-size:13px">You’ll stay signed in on this device while the preview keeps your session. Log out on shared devices.</p>
         <form id="loginForm" style="display:grid;gap:12px;margin-top:14px">
-          <div class="field"><label for="lgEmail">Email</label><input class="inp" id="lgEmail" type="email" autocomplete="email" required></div>
+          <div class="field"><label for="lgEmail">Email</label><input class="inp" id="lgEmail" type="email" autocomplete="username" required></div>
           <div class="field"><label for="lgPw">Password</label><input class="inp" id="lgPw" type="password" autocomplete="current-password" required></div>
           <button class="btn pri" id="loginBtn" type="submit">Log in</button>
         </form>
@@ -190,6 +202,6 @@ try{const s=JSON.parse(localStorage.getItem('bi_look')||'null');if(s&&s.vars){fo
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.119.2/dist/umd/supabase.js"></script>
 <script src="config.js"></script>
-<script src="app.js?v=20261213d"></script>
+<script src="app.js?v=20261214-frame2"></script>
 </body>
 </html>
