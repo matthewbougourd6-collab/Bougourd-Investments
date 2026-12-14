@@ -29,6 +29,16 @@ body.dev-phone nav button,.wlist button{min-height:36px}
 input[type=email],input[type=password]{font-size:16px!important}
 }
 </style>
+<style>
+@media(max-width:800px){
+  .wlist{max-width:100%;overflow-x:auto;scroll-snap-type:x proximity;padding:6px 4px;margin:0;scrollbar-width:thin!important}
+  .wlist::-webkit-scrollbar{display:block;height:4px}
+  .wlist::-webkit-scrollbar-thumb{background:var(--ln);border-radius:4px}
+  .wlist .tc,.wlist .wxc{scroll-snap-align:start}
+  .wlist .chip-x{display:none}
+  #liveAge{max-width:100%;white-space:normal;line-height:1.35}
+}
+</style>
 </head>
 <body>
 <div id="restoring" role="status" style="padding:32px;text-align:center">Opening Bougourd Investments…</div>
@@ -57,8 +67,8 @@ html.framed .login input{min-width:0;width:100%}
     <a class="btn pri" href="#login" id="pubLogin">Log in</a>
   </header>
   <div class="pworld wrow">
-    <div class="wgroup" data-sid="times"><span class="glabel" title="Drag to move">Local time</span><div class="wlist" data-times></div></div>
-    <div class="wgroup wx" data-sid="weather"><span class="glabel" title="Drag to move">Weather</span><div class="wlist" data-weather></div></div>
+    <div class="wgroup" data-sid="times"><span class="glabel" title="Drag to move">Local time</span><div class="wlist" tabindex="0" role="region" aria-label="Local times. Scroll for more. Manage cities in Settings." data-times></div></div>
+    <div class="wgroup wx" data-sid="weather"><span class="glabel" title="Drag to move">Weather</span><div class="wlist" tabindex="0" role="region" aria-label="Weather. Scroll for more. Manage cities in Settings." data-weather></div></div>
   </div>
 
   <div data-page="home">
@@ -186,8 +196,8 @@ html.framed .login input{min-width:0;width:100%}
         </div>
       </div>
       <div class="wrow">
-        <div class="wgroup" data-sid="times"><span class="glabel" title="Drag to move">Local time</span><div class="wlist" data-times></div></div>
-        <div class="wgroup wx" data-sid="weather"><span class="glabel" title="Drag to move">Weather</span><div class="wlist" data-weather></div></div>
+        <div class="wgroup" data-sid="times"><span class="glabel" title="Drag to move">Local time</span><div class="wlist" tabindex="0" role="region" aria-label="Local times. Scroll for more. Manage cities in Settings." data-times></div></div>
+        <div class="wgroup wx" data-sid="weather"><span class="glabel" title="Drag to move">Weather</span><div class="wlist" tabindex="0" role="region" aria-label="Weather. Scroll for more. Manage cities in Settings." data-weather></div></div>
       </div>
     </header>
     <main class="main" id="view" aria-live="polite"></main>
@@ -210,6 +220,6 @@ html.framed .login input{min-width:0;width:100%}
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.119.2/dist/umd/supabase.js"></script>
 <script src="config.js"></script>
-<script src="app.js?v=20261214-integrity1"></script>
+<script src="app.js?v=20261214-layout2"></script>
 </body>
 </html>
