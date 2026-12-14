@@ -431,3 +431,47 @@ a,button,select,input,label{-webkit-tap-highlight-color:transparent;touch-action
 }
 /* opened from the home screen as an app */
 @media(display-mode:standalone){.phead,.top{-webkit-user-select:none;user-select:none}}
+
+/* Use the available frame width, including narrow ChatGPT panels. */
+@media (max-width:1199px){
+  .phead,.top{position:relative;flex-wrap:wrap;gap:10px}
+  .phead .brand{margin-right:auto}
+  .phead nav{order:1;flex:1 0 100%;justify-content:center;flex-wrap:wrap}
+  .phead nav a{min-height:44px;display:flex;align-items:center}
+  .hero,.hero-in{grid-template-columns:minmax(0,1fr)}
+  .hero{min-height:auto;padding-block:36px}
+  .hero-in,.hero-in>*,.top>*,.tools,.grid>*,.ph>*,.login form>*,.wlist,.mk-t{min-width:0}
+  .hero .tag,.tools,.mkt,.ph>*,.login input{max-width:100%}
+  .live-card{position:relative;inset:auto;width:100%;max-width:640px;margin-top:26px}
+  .live-card .row,.top .tools{flex-wrap:wrap;gap:8px}
+  .mkt .mk-t b,.big{white-space:normal;overflow-wrap:anywhere}
+  .big{font-size:min(var(--big),4.5vw);line-height:1.12}
+  .pn{overflow-wrap:break-word}
+  .tablewrap,.scroll{max-width:100%;overflow-x:auto}
+  .btn,.tabs button,.iconbtn,.seg button,.modesw button{min-height:44px}
+  input,select,textarea{font-size:16px}
+}
+@media (max-width:700px){
+  .phead{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:8px}
+  .phead .brand{grid-column:1/-1;margin:0;justify-content:center}
+  .phead .brand b{font-size:clamp(17px,5.4vw,21px);line-height:1.2}
+  .phead nav{grid-column:1/-1;justify-content:space-evenly}
+  .phead nav a{padding-inline:8px}
+  .phead .mkt{grid-column:1/-1;justify-content:center}
+  .phead .tswitch{grid-column:2}
+  .phead #pubLogin{grid-column:3}
+  .hero h1{font-size:clamp(26px,10vw,54px);line-height:1.07}
+  .hero h1 em{display:block}
+  .grid .s3{grid-column:span 12}
+  .big{font-size:min(var(--big),8vw)}
+  .stack td{flex-wrap:wrap;min-width:0}
+  .top .tools{width:100%}
+}
+@media (max-width:700px) and (min-width:420px){
+  .phead .brand{grid-column:1;justify-content:flex-start}
+  .phead .tswitch,.phead #pubLogin{grid-row:1}
+}
+@media (max-width:419px){
+  .phead .tswitch{grid-column:1;justify-self:start;grid-row:2}
+  .phead #pubLogin{grid-row:2;grid-column:2/-1}
+}
