@@ -100,6 +100,7 @@ const PAGES = [
   ['requests', 'Requests', 'M4 4h16v12H5.2L4 17.2zM8 9h8M8 12h5', 'mgr'],
   ['holdings', 'Total investment holdings', 'M3 7l9-4 9 4-9 4zM3 12l9 4 9-4M3 17l9 4 9-4'],
   ['performance', 'YOY vs S&P & Nasdaq', 'M3 17l5-5 4 3 8-8M15 7h5v5'],
+  ['planning','Wealth planner','M3 20h18M5 16l5-6 4 3 6-9','mgr'],
   ['monthly', 'Monthly returns', 'M4 20V10M10 20V4M16 20v-8M22 20H2'],
   ['order-book', 'Order book', 'M5 4h14v16H5zM9 8h6M9 12h6M9 16h3'],
   ['weight', 'Total portfolio weight', 'M12 3a9 9 0 1 0 9 9h-9z M14 2.5V10h7.5A8 8 0 0 0 14 2.5z'],
@@ -420,6 +421,106 @@ function updateLive() { const t = mainTotals().total; if (!isFinite(t) || !t) re
 
 // ================= views =================
 const V = {};
+(function planner(){
+const drafts = new WeakMap();
+function planHistory(){
+  const date=new Date().toLocaleDateString('sv-SE',{timeZone:'Asia/Dubai'});
+  const current=+date.slice(0,4)*12+Number(date.slice(5,7))-1;
+  const months=new Map();
+  for(const m of monthRows()){
+    const name=m.m.toLowerCase();
+    const year=name.match(/\d{4}/)?.[0];
+    const month=MON[name.match(/[a-z]{3}/)?.[0]]??(Number(name.replace(/\d{4}/,'').match(/\d+/)?.[0])-1);
+    const id=year*12+month;
+    if(id>=current-12&&id<current&&month>=0&&month<12) months.set(id,months.has(id)?null:m);
+  }
+  const valid=[...months.values()].filter(x=>x&&Math.abs(x.s+x.dep+x.pl-x.e)<0.1);
+  const count=valid.length, sum=k=>valid.reduce((s,x)=>s+x[k],0);
+  return {count,paid:sum('dep'),gain:sum('pl'),avg:sum('dep')/count,rate:count===12&&valid.every(x=>x.rp>=-1)?100*(valid.reduce((s,x)=>s*(1+x.rp),1)-1):NaN};
+}
+function simulate(start,dep,rate,goal,fi){
+  const growth=(1+rate/100)**(1/12), points=[];
+  let v=start, milestone=start>=goal?0:null, reached=start>=fi?0:null;
+  for(let i=1;i<=240;i++){
+    v=v*growth+dep;
+    if(milestone===null&&v>=goal) milestone=i;
+    if(reached===null&&v>=fi) reached=i;
+    if([12,36,60,120,240].includes(i)) points.push([i/12,dep*i,v-start-dep*i,v]);
+  }
+  return {milestone,reached,points};
+}
+V.planning=()=>{
+  if(!isMgr()) return '<div class="pn">Available in owner manager view only.</div>';
+  const h=planHistory(), t=mainTotals(), values=drafts.get(S.inv)||{};
+  const field=(key,label,value=NaN,min=0,max=1e12)=>`<label class="field"><span class="lbl">${label}</span><input class="inp" type="number" name="${key}" step="any" min="${min}" max="${max}" value="${esc(values[key]??(Number.isFinite(value)?Number(value.toFixed(2)):''))}"></label>`;
+  const pos=t.h.filter(x=>Number.isFinite(x.pl)&&x.avg>0&&x.sh>0).sort((a,b)=>Math.abs(b.pl)-Math.abs(a.pl));
+  return `${errBox(['main.dash','main.weight','main.avg'])}
+  <div class="ph"><div><h1>Wealth planner</h1><div class="sub">USD · Main portfolio · Sheet value ${usd(t.sheetTot)} · ${esc(t.vd||'Valuation date unavailable')}</div></div></div>
+  <form id="planForm" autocomplete="off">
+    <section class="pn"><h3>Deposits &amp; gains</h3>
+      <p class="mu">${h.count} of the last 12 completed calendar months reconcile to within 10 cents. ${h.count?`Net deposits ${sgn(h.paid)} · Investment P/L ${sgn(h.gain)}.`:'Enter monthly deposits manually.'} ${Number.isFinite(h.rate)?`Compounded return ${pc(h.rate/100)}.`:'Enter your annual return assumption. A historical default needs all 12 months.'}</p>
+      <div class="form">${field('base','Invested balance',t.sheetTot)}${field('dep','Monthly net deposit',h.avg,-1e12)}${field('rate','Annual return %',h.rate,-100,100)}${field('other','Other assets less debts',0,-1e12)}${field('goal','Net worth milestone')}${field('draw','Annual withdrawal %',NaN,0.01,100)}${field('shock','Immediate fall %',20,0,100)}${field('alt','Alternative annual %',0,-100,100)}</div>
+      <p class="mu">Monthly deposits default to the mean of reconciled months. Use only your share. Include outside balances once, including cash, in other assets. Edits last until reload or sign-out. <button class="btn sm" type="button" id="planReset">Reset to sheet</button></p>
+    </section>
+    <div id="planResult"></div>
+    <section class="pn" style="margin-top:16px"><h3>Cash flow &amp; subscriptions</h3>
+      <div class="form">${field('cash','Available cash')}${field('income','Monthly take-home')}${field('cost','Monthly costs excluding below')}${field('extra','Extra bill next month',0)}</div>
+      <p class="mu">Enter one recurring cost per line. Use monthly or annual and yes or no for active use. Annual charges are spread over 12 months. Exclude investment deposits.</p>
+      <textarea class="inp" style="height:92px;width:100%" name="list" aria-label="Recurring costs" placeholder="Service name | 120 | annual | no">${esc(values.list)}</textarea>
+      <div id="planCash"></div>
+    </section>
+  </form>
+  <section class="pn" style="margin-top:16px"><h3>Open positions · Unrealised contribution</h3>
+  <p class="mu">Latest value less average cost for ${pos.length} of ${t.h.length} holdings. Excludes closed trades and distributions. Separate from calendar P/L.</p>
+  ${pos.map(x=>`<div class="row"><span>${esc(x.n)}</span><b class="${cls(x.pl)}">${sgn(x.pl)}</b></div>`).join('')}</section>`;
+};
+V.planning.mount=()=>{
+  const f=$('#planForm');
+  if(!isMgr()||!f) return;
+  $('#planReset').onclick=()=>{drafts.delete(S.inv);render()};
+  function calc(e){
+    const data=Object.fromEntries(new FormData(f));
+    if(e) drafts.set(S.inv,data);
+    const [base,dep,rate,other,goal,draw,shock,alt,cash,income,cost,extra]='base dep rate other goal draw shock alt cash income cost extra'.split(' ').map(k=>data[k]!==''&&f.elements[k].validity.valid?Number(data[k]):NaN);
+    const items=new Map();
+    let total=0,bad=0;
+    for(const line of data.list.split('\n').filter(l=>l.trim())){
+      const parts=line.toLowerCase().split('|').map(x=>x.trim()),[name,val,period,use]=parts;
+      if(parts.length>4||!name||!/^\d+(\.\d{1,2})?$/.test(val)||!(+val>0&&+val<1e12)||!['monthly','annual'].includes(period)||(use&&!['yes','no'].includes(use))){bad++;continue}
+      const x=items.get(name)||{name,count:0,value:0,unused:0};
+      const amount=+val/(period==='annual'?12:1);
+      x.count++; x.value+=amount; total+=amount;
+      if(use==='no') x.unused+=amount;
+      items.set(name,x);
+    }
+    const monthly=cost+total,free=income-monthly-dep;
+    const target=monthly>0&&!bad?monthly*1200/draw:NaN;
+    const row=(a,b)=>`<div class="row"><span>${a}</span><b>${b}</b></div>`;
+    $('#planCash').innerHTML=[...items.values()].sort((a,b)=>b.value-a.value).map(x=>row(esc(x.name)+(x.count>1?' · check overlap ×'+x.count:'')+(x.unused?' · unused '+usd(x.unused):''),usd(x.value)+'/mo')).join('')
+      +row('Monthly equivalent',usd(total))
+      +(bad?`<p class="warn">Correct ${bad} unrecognised line(s).</p>`:'')
+      +(!bad&&[free,cash,extra].every(Number.isFinite)?row('Regular surplus after deposits',sgn(free))+[1,3,6,12].map(n=>row('Cash after '+n+' mo',usd(cash+n*free-extra))).join('')
+      +(cash+Math.min(free,12*free)-extra<0?'<p class="warn">Cash shortfall within 12 months.</p>':'')
+      :'<p class="mu">Fill in cash, income, spending, bill and deposit to project cash.</p>');
+    const box=$('#planResult');
+    if(![base,dep,rate,other,shock,alt].every(Number.isFinite)||!f.checkValidity()){
+      box.innerHTML='<p class="mu">Check input ranges and enter balance, deposit and return.</p>';return;
+    }
+    const path=simulate(base,dep,rate,goal-other,target);
+    const stress=simulate(base*(1-shock/100),dep,rate);
+    const compare=simulate(base,dep,alt);
+    const when=n=>n===null?'Beyond 20 years':n===0?'Reached':n+' months';
+    const labels=['Years','New deposits','Gains','Net worth','After shock','Alternative less base'];
+    box.innerHTML=`<section class="pn" style="margin-top:16px"><h3>Net worth scenarios</h3>
+      <div class="scroll"><table class="stack"><thead><tr>${labels.map(l=>'<th>'+l+'</th>').join('')}</tr></thead>
+      <tbody>${path.points.map(([y,d,g,v],i)=>'<tr>'+[y,usd(d,0),sgn(g,0),usd(v+other,0),usd(stress.points[i][3]+other,0),sgn(compare.points[i][3]-v,0)].map((v,k)=>'<td data-l="'+labels[k]+'">'+v+'</td>').join('')+'</tr>').join('')}</tbody></table></div>
+      ${Number.isFinite(goal)?row('First milestone crossing',when(path.milestone)):''}
+      ${Number.isFinite(target)?row('Invested capital to cover costs',usd(target))+row('First crossing at assumed rate',when(path.reached)):'<p class="mu">Enter a withdrawal rate and monthly costs below to estimate financial independence.</p>'}
+      <p class="mu">Illustrations only. Fixed end-of-month deposits and monthly compounding. Other net assets stay flat. The shock affects invested capital once at the outset. Negative balances imply unfunded withdrawals. Cash projections are separate. Costs stay flat. No allowance for inflation, charges or tax. Reaching a target does not guarantee sustainable income.</p></section>`;
+  }
+  f.oninput=calc;f.onsubmit=e=>e.preventDefault();calc();
+};
+})();
 // TradingView symbol for a Yahoo ticker.
 const TV_MAP = { '^GSPC': 'SP:SPX', '^IXIC': 'NASDAQ:IXIC', '^NDX': 'NASDAQ:NDX', '^DJI': 'DJ:DJI', '^VIX': 'CBOE:VIX', '^FTSE': 'FTSE:UKX', 'QQQ': 'NASDAQ:QQQ', 'SPY': 'AMEX:SPY' };
 const tvSym = t => { t = String(t || '').trim().toUpperCase(); if (!t) return ''; if (TV_MAP[t]) return TV_MAP[t];
