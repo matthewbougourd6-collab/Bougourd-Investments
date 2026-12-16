@@ -901,7 +901,7 @@ async function enter(session, silent) {
   $('#whoName').textContent = inv.name; $('#whoRole').textContent = inv.role === 'Owner' ? 'Fund owner' : 'Investor';
   buildNav();
   await startData();
-  let next = pendingView; pendingView = null;
+  let next = pendingView || (location.hash === '#planning' && isMgr() ? 'planning' : null); pendingView = null;
   try { next ||= sessionStorage.getItem('bi_next'); sessionStorage.removeItem('bi_next') } catch {}
   history.replaceState(null,'','#' + (next && V[next] ? next : (SET.start || 'overview')));
   route();
