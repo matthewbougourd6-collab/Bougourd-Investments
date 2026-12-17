@@ -77,7 +77,7 @@ function bindWorldDrag() {
 const HANDLE = '<span class="drag-h" title="Drag to move" aria-label="Drag to move"><svg width="12" height="16" viewBox="0 0 12 16" fill="currentColor"><circle cx="3" cy="3" r="1.5"/><circle cx="9" cy="3" r="1.5"/><circle cx="3" cy="8" r="1.5"/><circle cx="9" cy="8" r="1.5"/><circle cx="3" cy="13" r="1.5"/><circle cx="9" cy="13" r="1.5"/></svg></span>';
 
 // ================= logo =================
-const LOGO = (h = 26) => `<svg height="${h}" viewBox="0 0 48 30" aria-label="MB" role="img"><defs><linearGradient id="lg${h}" x1="0" y1="0" x2="1" y2="1"><stop offset="0" style="stop-color:color-mix(in srgb,var(--acc) 45%,#fff)"/><stop offset=".45" style="stop-color:var(--acc)"/><stop offset="1" style="stop-color:var(--acc2)"/></linearGradient></defs><text x="24" y="24" text-anchor="middle" font-family="'Cormorant Garamond',Georgia,serif" font-weight="700" font-size="29" letter-spacing="-1" fill="url(#lg${h})">MB</text><path d="M7 28.2h34" stroke="url(#lg${h})" stroke-width=".8"/></svg>`;
+const LOGO = (h = 26) => `<svg height="${h}" viewBox="0 0 48 30" aria-label="BI" role="img"><defs><linearGradient id="lg${h}" x1="0" y1="0" x2="1" y2="1"><stop offset="0" style="stop-color:color-mix(in srgb,var(--acc) 45%,#fff)"/><stop offset=".45" style="stop-color:var(--acc)"/><stop offset="1" style="stop-color:var(--acc2)"/></linearGradient></defs><text x="24" y="24" text-anchor="middle" font-family="'Cormorant Garamond',Georgia,serif" font-weight="700" font-size="29" letter-spacing="-1" fill="url(#lg${h})">BI</text><path d="M7 28.2h34" stroke="url(#lg${h})" stroke-width=".8"/></svg>`;
 $('#brandPub').innerHTML = LOGO(30) + '<b>Bougourd Investments</b>';
 $('#brandApp').innerHTML = LOGO(28) + '<b>Bougourd Investments</b>';
 
